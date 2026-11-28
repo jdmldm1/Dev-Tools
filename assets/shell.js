@@ -118,7 +118,7 @@
     if (bar.innerHTML) root.parentNode.insertBefore(bar, root);
     const sh = bar.querySelector("#dt-share"); if (sh) sh.onclick = copyShare;
     const sel = bar.querySelector("#dt-sendto");
-    if (sel) sel.onchange = () => { if (!sel.value) return; DT.pending = out.value; location.hash = "#" + sel.value; };
+    if (sel) sel.onchange = () => { if (!sel.value) return; DT.pending = out.value; DT.navigate("#" + sel.value); };
 
     defaults = lib.readFields(root);
     const s = DT.route().params.get("s");
@@ -147,13 +147,13 @@
   const sheets = () => (window.CATALOG && window.CATALOG.sheets) || [];
   function items() {
     const list = [];
-    DT.tools().forEach(t => list.push({ kind: "Tool", name: t.name, hay: (t.name + " " + t.id + " " + (t.keywords || "") + " " + t.desc).toLowerCase(), run: () => { location.hash = "#" + t.id; } }));
-    sheets().forEach(s => list.push({ kind: "Sheet", name: s.title, hay: (s.title + " " + s.id + " " + s.blurb).toLowerCase(), run: () => { location.href = "sheets/" + s.id + ".html"; } }));
+    DT.tools().forEach(t => list.push({ kind: "Tool", name: t.name, hay: (t.name + " " + t.id + " " + (t.keywords || "") + " " + t.desc).toLowerCase(), run: () => { DT.navigate("#" + t.id); } }));
+    sheets().forEach(s => list.push({ kind: "Sheet", name: s.title, hay: (s.title + " " + s.id + " " + s.blurb).toLowerCase(), run: () => { DT.navigate("sheets/" + s.id + ".html"); } }));
     list.push({ kind: "Action", name: "Copy share link for this tool", hay: "share link copy url", run: copyShare });
     list.push({ kind: "Action", name: "Switch theme (auto / light / dark)", hay: "theme dark light mode", run: () => { const n = window.DevTheme.cycle(); const b = document.getElementById("themeBtn"); if (b) b.textContent = themeLabel(); DT.toast("Theme: " + n); } });
     list.push({ kind: "Action", name: "Expand all sidebar groups", hay: "expand sidebar groups", run: () => document.getElementById("expandAll").click() });
     list.push({ kind: "Action", name: "Collapse all sidebar groups", hay: "collapse sidebar groups", run: () => document.getElementById("collapseAll").click() });
-    list.push({ kind: "Action", name: "All tools and sheets (overview page)", hay: "overview all index", run: () => { location.href = "all.html"; } });
+    list.push({ kind: "Action", name: "All tools and sheets (overview page)", hay: "overview all index", run: () => { DT.navigate("all.html"); } });
     return list;
   }
   let pal = null;

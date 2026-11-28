@@ -1,15 +1,340 @@
 {
   "name": "dev-tools",
+  "displayName": "Dev Tools · Cheat Sheets & Developer Toolbox",
+  "description": "Dark-mode cheat sheets and developer tools inside VS Code: Git, Docker, K8s, Linux, NATS, UCI, JSON, Regex, Diff, JWT, Base64 & more.",
   "version": "1.4.0",
-  "private": true,
-  "description": "Dark-mode cheat sheets and browser-based developer tools",
+  "publisher": "dev-tools",
+  "main": "./src/extension.js",
+  "icon": "assets/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jdmldm1/dev-tools.git"
+  },
+  "categories": [
+    "Other",
+    "Programming Languages",
+    "Snippets",
+    "Formatters"
+  ],
+  "keywords": [
+    "cheat-sheet",
+    "dev-tools",
+    "toolbox",
+    "json",
+    "base64",
+    "regex",
+    "jwt",
+    "nats",
+    "uci",
+    "offline"
+  ],
+  "engines": {
+    "vscode": "^1.80.0",
+    "node": ">=18"
+  },
+  "activationEvents": [],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "dev-tools-container",
+          "title": "Dev Tools",
+          "icon": "assets/icons/container.svg"
+        }
+      ]
+    },
+    "views": {
+      "dev-tools-container": [
+        {
+          "id": "dev-tools.favoritesView",
+          "name": "Favorites"
+        },
+        {
+          "id": "dev-tools.toolsView",
+          "name": "Developer Tools"
+        },
+        {
+          "id": "dev-tools.sheetsView",
+          "name": "Cheat Sheets",
+          "visibility": "collapsed"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "dev-tools.openToolbox",
+        "title": "Open Developer Toolbox",
+        "category": "Dev Tools",
+        "icon": "$(window)"
+      },
+      {
+        "command": "dev-tools.openOverview",
+        "title": "Open All Tools & Sheets Overview",
+        "category": "Dev Tools",
+        "icon": "$(library)"
+      },
+      {
+        "command": "dev-tools.openSheet",
+        "title": "Open Cheat Sheet...",
+        "category": "Dev Tools",
+        "icon": "$(file-code)"
+      },
+      {
+        "command": "dev-tools.openTool",
+        "title": "Open Tool...",
+        "category": "Dev Tools",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "dev-tools.search",
+        "title": "Search Tools & Sheets...",
+        "category": "Dev Tools",
+        "icon": "$(search)"
+      },
+      {
+        "command": "dev-tools.formatJson",
+        "title": "Format JSON (Selection or File)",
+        "category": "Dev Tools"
+      },
+      {
+        "command": "dev-tools.minifyJson",
+        "title": "Minify JSON (Selection or File)",
+        "category": "Dev Tools"
+      },
+      {
+        "command": "dev-tools.base64Encode",
+        "title": "Base64 Encode Selection",
+        "category": "Dev Tools"
+      },
+      {
+        "command": "dev-tools.base64Decode",
+        "title": "Base64 Decode Selection",
+        "category": "Dev Tools"
+      },
+      {
+        "command": "dev-tools.urlEncode",
+        "title": "URL Encode Selection",
+        "category": "Dev Tools"
+      },
+      {
+        "command": "dev-tools.urlDecode",
+        "title": "URL Decode Selection",
+        "category": "Dev Tools"
+      },
+      {
+        "command": "dev-tools.generateUuid",
+        "title": "Insert UUID v4",
+        "category": "Dev Tools"
+      },
+      {
+        "command": "dev-tools.generateUuidV7",
+        "title": "Insert UUID v7 (Time-Ordered)",
+        "category": "Dev Tools"
+      },
+      {
+        "command": "dev-tools.generateUlid",
+        "title": "Insert ULID (Sortable)",
+        "category": "Dev Tools"
+      },
+      {
+        "command": "dev-tools.convertCase",
+        "title": "Convert Identifier Case...",
+        "category": "Dev Tools"
+      },
+      {
+        "command": "dev-tools.timestampNow",
+        "title": "Insert Current Timestamp...",
+        "category": "Dev Tools"
+      },
+      {
+        "command": "dev-tools.hashSelection",
+        "title": "Hash Selection (MD5, SHA-256...)",
+        "category": "Dev Tools"
+      },
+      {
+        "command": "dev-tools.escapeHtml",
+        "title": "Escape / Unescape HTML / XML Entities",
+        "category": "Dev Tools"
+      },
+      {
+        "command": "dev-tools.refreshSheets",
+        "title": "Refresh Sheets",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "dev-tools.refreshTools",
+        "title": "Refresh Tools",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "dev-tools.refreshFavorites",
+        "title": "Refresh Favorites",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "dev-tools.favoriteItem",
+        "title": "Add to Favorites",
+        "icon": "$(star-empty)"
+      },
+      {
+        "command": "dev-tools.unfavoriteItem",
+        "title": "Remove from Favorites",
+        "icon": "$(star-full)"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "devToolsSubmenu",
+        "label": "Dev Tools"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "dev-tools.refreshSheets",
+          "when": "false"
+        },
+        {
+          "command": "dev-tools.refreshTools",
+          "when": "false"
+        },
+        {
+          "command": "dev-tools.refreshFavorites",
+          "when": "false"
+        },
+        {
+          "command": "dev-tools.favoriteItem",
+          "when": "false"
+        },
+        {
+          "command": "dev-tools.unfavoriteItem",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "dev-tools.openToolbox",
+          "when": "view == dev-tools.favoritesView || view == dev-tools.toolsView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "dev-tools.openOverview",
+          "when": "view == dev-tools.favoritesView || view == dev-tools.sheetsView",
+          "group": "navigation@2"
+        },
+        {
+          "command": "dev-tools.search",
+          "when": "view == dev-tools.sheetsView || view == dev-tools.toolsView || view == dev-tools.favoritesView",
+          "group": "navigation@3"
+        },
+        {
+          "command": "dev-tools.refreshFavorites",
+          "when": "view == dev-tools.favoritesView",
+          "group": "navigation@4"
+        },
+        {
+          "command": "dev-tools.refreshSheets",
+          "when": "view == dev-tools.sheetsView",
+          "group": "navigation@4"
+        },
+        {
+          "command": "dev-tools.refreshTools",
+          "when": "view == dev-tools.toolsView",
+          "group": "navigation@4"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "dev-tools.favoriteItem",
+          "when": "(view == dev-tools.sheetsView || view == dev-tools.toolsView) && (viewItem == sheet || viewItem == tool)",
+          "group": "inline"
+        },
+        {
+          "command": "dev-tools.unfavoriteItem",
+          "when": "(view == dev-tools.sheetsView || view == dev-tools.toolsView || view == dev-tools.favoritesView) && (viewItem == sheet-fav || viewItem == tool-fav)",
+          "group": "inline"
+        },
+        {
+          "command": "dev-tools.favoriteItem",
+          "when": "(view == dev-tools.sheetsView || view == dev-tools.toolsView) && (viewItem == sheet || viewItem == tool)",
+          "group": "1_favorites"
+        },
+        {
+          "command": "dev-tools.unfavoriteItem",
+          "when": "(view == dev-tools.sheetsView || view == dev-tools.toolsView || view == dev-tools.favoritesView) && (viewItem == sheet-fav || viewItem == tool-fav)",
+          "group": "1_favorites"
+        }
+      ],
+      "editor/context": [
+        {
+          "submenu": "devToolsSubmenu",
+          "group": "1_modification"
+        }
+      ],
+      "devToolsSubmenu": [
+        {
+          "command": "dev-tools.formatJson",
+          "group": "1_format"
+        },
+        {
+          "command": "dev-tools.minifyJson",
+          "group": "1_format"
+        },
+        {
+          "command": "dev-tools.convertCase",
+          "group": "2_transform"
+        },
+        {
+          "command": "dev-tools.base64Encode",
+          "group": "3_encode"
+        },
+        {
+          "command": "dev-tools.base64Decode",
+          "group": "3_encode"
+        },
+        {
+          "command": "dev-tools.urlEncode",
+          "group": "3_encode"
+        },
+        {
+          "command": "dev-tools.urlDecode",
+          "group": "3_encode"
+        },
+        {
+          "command": "dev-tools.escapeHtml",
+          "group": "3_encode"
+        },
+        {
+          "command": "dev-tools.hashSelection",
+          "group": "4_security"
+        },
+        {
+          "command": "dev-tools.generateUuid",
+          "group": "5_insert"
+        },
+        {
+          "command": "dev-tools.timestampNow",
+          "group": "5_insert"
+        },
+        {
+          "command": "dev-tools.openToolbox",
+          "group": "6_open"
+        },
+        {
+          "command": "dev-tools.openSheet",
+          "group": "6_open"
+        }
+      ]
+    }
+  },
   "scripts": {
     "test": "node --test \"tests/*.test.js\"",
     "smoke": "node tests/browser-smoke.js",
     "crosscheck": "node tests/crosscheck.js && node tests/crosscheck-zoo.js && node tests/crosscheck-unq.js",
     "test:server": "node scripts/test-server.js",
     "nats-proxy": "node scripts/nats-proxy.js",
-    "serve": "python -m http.server 8000"
-  },
-  "engines": { "node": ">=18" }
+    "serve": "python -m http.server 8000",
+    "vscode:package": "npx --yes @vscode/vsce package --no-dependencies",
+    "vscode:install": "npx --yes @vscode/vsce package --no-dependencies && code --install-extension dev-tools-1.4.0.vsix --force"
+  }
 }

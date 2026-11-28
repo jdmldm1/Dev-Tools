@@ -8,7 +8,7 @@
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font)}
+body{margin:0;padding:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font)}
 a{color:var(--accent)}
 code,kbd{font-family:var(--mono)}
 ::selection{background:#1f4a7a}

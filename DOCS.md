@@ -4,6 +4,35 @@ Dark-mode cheat sheets and browser-based developer tools. No build step, no serv
 
 Open `index.html`: it goes straight to the XSD Schema Explorer (`toolbox.html#xsd`); the NATS Explorer is `toolbox.html#nats`. `all.html` is the searchable overview of every sheet and tool. Groups on the landing page and in the toolbox sidebar are collapsible (state is remembered); searching opens just the groups that match, and the toolbox sidebar also lists every cheat sheet.
 
+## VS Code Extension
+
+`dev-tools` includes a built-in Visual Studio Code extension.
+
+### Views & Navigation
+- **Activity Bar Container**: Dev Tools icon on the activity bar.
+- **Cheat Sheets View**: Categorized tree listing every sheet. Clicking opens the sheet in an editor webview with filtering, copy buttons, and theme awareness.
+- **Developer Tools View**: Categorized tree for all developer tools. Clicking opens the tool directly in an editor webview.
+- **Quick Access View**: Quick links to the full toolbox, global search, and most popular sheets and tools.
+
+### Commands & Editor Utilities
+- `Dev Tools: Open Developer Toolbox`
+- `Dev Tools: Open Cheat Sheet...`
+- `Dev Tools: Open Tool...`
+- `Dev Tools: Search Tools & Sheets...`
+- Direct editor actions (available via Command Palette and Editor Context Menu):
+  - Format JSON / Minify JSON
+  - Base64 Encode / Decode
+  - URL Encode / Decode
+  - Convert Case (camel, pascal, snake, kebab, constant, title)
+  - Insert UUID v4, UUID v7, ULID, Timestamp
+  - Hash Selection (SHA-256, MD5, SHA-1, SHA-512)
+  - Escape / Unescape HTML & XML entities
+
+### Development & Packaging
+- Hit `F5` in VS Code to launch the extension in an Extension Development Host.
+- Package as VSIX: `npm run vscode:package`
+- Install locally: `npm run vscode:install`
+
 ## Cheat sheets (`sheets/`)
 
 | Group | Sheets |

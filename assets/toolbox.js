@@ -12,6 +12,10 @@
     onShow(fn) { DT.hooks.show.push(fn); },
     /* Hash is "#tool" or "#tool?key=value": the id and the query part. */
     route() { const h = location.hash.slice(1), i = h.indexOf("?"); return { id: i < 0 ? h : h.slice(0, i), params: new URLSearchParams(i < 0 ? "" : h.slice(i + 1)) }; },
+    navigate(href) {
+      if (href.startsWith("#")) location.hash = href;
+      else location.href = href;
+    },
     /* Text queued for the next tool to open (see "Send to"). */
     pending: null,
     esc: s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
@@ -58,7 +62,7 @@
   L.snake = s => L.words(s).map(x => x.toLowerCase()).join("_");
   L.kebab = s => L.words(s).map(x => x.toLowerCase()).join("-");
 
-  const GROUP_ORDER = ["UCI", "Format & Validate", "Encode & Decode", "Translate", "Generate", "Time & Numbers", "Text", "Network & Security", "XML & Mission Systems"];
+  const GROUP_ORDER = ["UCI", "Environment Setup", "Format & Validate", "Encode & Decode", "Translate", "Generate", "Time & Numbers", "Text", "Network & Security", "XML & Mission Systems"];
 
   function boot() {
     const side = document.getElementById("side"), main = document.getElementById("main");
@@ -159,9 +163,7 @@
       if (e.key === "Enter") {
         const first = list.querySelector(".trow:not([hidden]) a.t");
         if (first) {
-          const href = first.getAttribute("href");
-          if (href.startsWith("#")) location.hash = href;
-          else location.href = href;
+          DT.navigate(first.getAttribute("href"));
           q.blur();
         }
       } else if (e.key === "Escape") {

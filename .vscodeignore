@@ -1,0 +1,12 @@
+.git/**
+.github/**
+docker/**
+zarf/**
+zarf*
+scripts/**
+tests/**
+.dockerignore
+Dockerfile
+zarf.yaml
+*.tar.zst
+*.vsix

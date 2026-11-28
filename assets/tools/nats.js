@@ -144,6 +144,9 @@
     if (m) {
       let target = m[1];
       if (!/:[0-9]+$/.test(target)) target += ":4222";
+      if (globalThis.__DT_NATS_PROXY_BASE__) {
+        return `${globalThis.__DT_NATS_PROXY_BASE__}?target=${encodeURIComponent(target)}`;
+      }
       if (baseLocation && (baseLocation.protocol === "http:" || baseLocation.protocol === "https:")) {
         const proto = baseLocation.protocol === "https:" ? "wss:" : "ws:";
         return `${proto}//${baseLocation.host}/nats-proxy?target=${encodeURIComponent(target)}`;
