@@ -62,7 +62,7 @@
   L.snake = s => L.words(s).map(x => x.toLowerCase()).join("_");
   L.kebab = s => L.words(s).map(x => x.toLowerCase()).join("-");
 
-  const GROUP_ORDER = ["UCI", "Environment Setup", "Format & Validate", "Encode & Decode", "Translate", "Generate", "Time & Numbers", "Text", "Network & Security", "XML & Mission Systems"];
+  const GROUP_ORDER = ["Environment Setup", "UCI", "Format & Validate", "Encode & Decode", "Translate", "Generate", "Time & Numbers", "Text", "Network & Security", "XML & Mission Systems"];
 
   function boot() {
     const side = document.getElementById("side"), main = document.getElementById("main");

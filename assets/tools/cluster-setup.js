@@ -3,6 +3,34 @@
 
   lib.kindValidName = name => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(String(name || "").trim());
 
+  lib.zarfBuildInitArgs = function ({ components = [], registryMode = "", packageSource = "" } = {}) {
+    const args = ["init", "--confirm"];
+    if (packageSource && String(packageSource).trim()) args.push(String(packageSource).trim());
+    const comps = Array.isArray(components) ? components.filter(Boolean) : [];
+    if (comps.length) args.push(`--components=${comps.join(",")}`);
+    if (registryMode && String(registryMode).trim()) args.push(`--registry-mode=${String(registryMode).trim()}`);
+    return args;
+  };
+
+  lib.zarfBuildDestroyArgs = function ({ removeComponents = false } = {}) {
+    const args = ["destroy", "--confirm"];
+    if (removeComponents) args.push("--remove-components");
+    return args;
+  };
+
+  lib.buildPeriscopeHelmCmd = function ({ namespace = "periscope", version = "", serviceType = "NodePort", nodePort = 30080 } = {}) {
+    const args = [
+      "helm", "upgrade", "--install", "periscope",
+      "oci://ghcr.io/jdmldm1/charts/periscope",
+      "--namespace", String(namespace || "periscope").trim(),
+      "--create-namespace",
+    ];
+    if (version && String(version).trim()) args.push("--version", String(version).trim());
+    if (serviceType && String(serviceType).trim()) args.push("--set", `service.type=${String(serviceType).trim()}`);
+    if (serviceType === "NodePort" && nodePort) args.push("--set", `service.nodePort=${Number(nodePort)}`);
+    return args.join(" ");
+  };
+
   lib.kindPresets = {
     single: {
       label: "Single Node (Minimal)",
@@ -125,11 +153,11 @@
   };
 
   DT.register({
-    id: "clustersetup",
-    name: "Cluster Setup",
+    id: "clusters",
+    name: "Clusters",
     group: "Environment Setup",
-    desc: "Quickly spool up local Kubernetes clusters with kind, build/edit kind-config.yaml visually or directly, save reusable config profiles, and manage running clusters.",
-    keywords: "kind kubernetes k8s cluster docker environment setup yaml port mapping ingress registry",
+    desc: "Spool up local kind clusters, initialize/destroy Zarf, and install/manage Periscope directly on each cluster.",
+    keywords: "kind kubernetes k8s cluster docker zarf init destroy periscope helm environment setup",
     render(root) {
       const vscodeApi = typeof window !== "undefined" ? window.__DT_VSCODE_API__ : null;
       const PROFILE_KEY = "dt-kind-profiles";
@@ -138,7 +166,14 @@
       state.wait = "60s";
       state.globalImage = "";
       let yamlDirty = false;
-      let creating = false;
+      let busy = false;
+
+      let clusterPrereqs = null;
+      let zarfPrereqs = null;
+      let svcPrereqs = null;
+      let lastClusters = null;
+      let zarfContextsMap = {};
+      let periscopeByContext = {};
 
       function loadProfiles() {
         try {
@@ -158,6 +193,7 @@
             <span class="badge info">Checking environment…</span>
           </div>
           <div class="btns" style="margin:0">
+            <button class="btn" id="zf-top-dlinit" type="button">Pull Zarf Init Pkg</button>
             <button class="btn" id="cs-refresh" type="button">Refresh</button>
           </div>
         </div>
@@ -168,6 +204,9 @@
             <span class="hint" id="cs-ctx"></span>
           </div>
           <div id="cs-clusters"><span class="hint">Loading clusters…</span></div>
+          <div class="hint" style="margin-top:6px">
+            Periscope base install: <code>oci://ghcr.io/jdmldm1/charts/periscope</code> (namespace <code>periscope</code>, NodePort <code>30080</code>, default creds <code>admin</code> / <code>periscope</code>).
+          </div>
         </div>
 
         <div class="two" style="align-items:start">
@@ -262,10 +301,10 @@
 
             <div class="panel" style="margin:0">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-                <span class="lbl">Cluster Output Log</span>
+                <span class="lbl">Clusters Output Log</span>
                 <button class="mini" id="cs-clrlog" type="button">Clear</button>
               </div>
-              <pre class="out" id="cs-log" style="max-height:240px;min-height:90px">Ready. Configure your cluster and click "Spool Up Cluster".</pre>
+              <pre class="out" id="cs-log" style="max-height:240px;min-height:90px">Ready.</pre>
             </div>
           </div>
         </div>
@@ -275,6 +314,85 @@
       const yamlEl = $("#cs-yaml");
       const logEl = $("#cs-log");
       const stEl = $("#cs-st");
+
+      function renderPrereqsBar() {
+        if (!vscodeApi) {
+          $("#cs-prereqs").innerHTML = `<span class="badge info">Browser mode · Generate/download kind-config.yaml &amp; copy CLI commands</span>`;
+          return;
+        }
+        const cp = clusterPrereqs || {};
+        const zp = zarfPrereqs || {};
+        const sp = svcPrereqs || {};
+        $("#cs-prereqs").innerHTML = [
+          cp.kind?.installed ? `<span class="badge ok">kind ✓ ${DT.esc((cp.kind.version || "").split(" ")[1] || "")}</span>` : `<span class="badge warn">kind missing</span>`,
+          cp.docker?.running ? `<span class="badge ok">docker ✓</span>` : `<span class="badge err">docker not running</span>`,
+          cp.kubectl?.installed ? `<span class="badge ok">kubectl ✓ ${DT.esc(cp.kubectl.version || "")}</span>` : `<span class="badge warn">kubectl missing</span>`,
+          zp.zarf?.installed ? `<span class="badge ok">zarf ✓ ${DT.esc(zp.zarf.version || "")}</span>` : `<span class="badge warn">zarf missing</span>`,
+          zp.initPackage?.found ? `<span class="badge ok" title="${DT.esc(zp.initPackage.path || "")}">init pkg ✓</span>` : `<span class="badge warn">init pkg missing</span>`,
+          sp.helm?.installed ? `<span class="badge ok">helm ✓</span>` : `<span class="badge warn">helm missing</span>`,
+        ].join("");
+      }
+
+      function renderClustersTable() {
+        if (!lastClusters) return;
+        const cl = lastClusters;
+        $("#cs-ctx").textContent = cl.currentContext ? `Current context: ${cl.currentContext}` : "";
+        if (!cl.ok) {
+          $("#cs-clusters").innerHTML = `<span class="hint">${DT.esc(cl.error || "Unable to list kind clusters.")}</span>`;
+          return;
+        }
+        if (!cl.clusters.length) {
+          $("#cs-clusters").innerHTML = `<span class="hint">No kind clusters running.</span>`;
+          return;
+        }
+
+        $("#cs-clusters").innerHTML = `<table class="kv"><tbody>${cl.clusters.map(c => {
+          const ctxName = `kind-${c.name}`;
+          const z = zarfContextsMap[ctxName];
+          const p = periscopeByContext[ctxName];
+
+          const zarfBadge = !z
+            ? `<span class="badge info">Zarf: …</span>`
+            : !z.reachable
+              ? `<span class="badge warn">Unreachable</span>`
+              : z.initialized
+                ? `<span class="badge ok">Zarf ✓</span>`
+                : `<span class="badge info">Zarf: not init</span>`;
+
+          const periBadge = !p
+            ? `<span class="badge info">Periscope: …</span>`
+            : p.installed
+              ? `<span class="badge ok">Periscope ✓</span>`
+              : `<span class="badge info">Periscope: off</span>`;
+
+          const zarfBtn = z && z.reachable
+            ? (z.initialized
+              ? `<button class="mini" type="button" data-zdestroy="${DT.esc(ctxName)}">Destroy Zarf</button>`
+              : `<button class="mini" type="button" data-zinit="${DT.esc(ctxName)}">Init Zarf</button>`)
+            : "";
+
+          const periBtns = p && p.installed
+            ? `<button class="mini" type="button" data-ppf="${DT.esc(ctxName)}">Port-Fwd</button>
+               <button class="mini" type="button" data-puninst="${DT.esc(ctxName)}">Uninstall Periscope</button>`
+            : `<button class="mini" type="button" data-pinst="${DT.esc(ctxName)}">Install Periscope</button>`;
+
+          return `
+            <tr>
+              <td class="k">${DT.esc(c.name)} ${c.isCurrent ? `<span class="badge ok">active</span>` : ""}</td>
+              <td class="v">
+                ${c.nodes.length} node${c.nodes.length === 1 ? "" : "s"} (${DT.esc(c.nodes.join(", "))})
+                <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px">${zarfBadge}${periBadge}</div>
+              </td>
+              <td class="cp" style="white-space:nowrap">
+                ${!c.isCurrent ? `<button class="mini" type="button" data-cuse="${DT.esc(c.name)}">use context</button>` : ""}
+                ${zarfBtn}
+                ${periBtns}
+                <button class="mini" type="button" data-cdel="${DT.esc(c.name)}">delete</button>
+              </td>
+            </tr>
+          `;
+        }).join("")}</tbody></table>`;
+      }
 
       function cliCommand() {
         const name = ($("#cs-name").value || "dev").trim();
@@ -472,14 +590,23 @@
 
       function refreshStatus() {
         if (!vscodeApi) {
-          $("#cs-prereqs").innerHTML = `<span class="badge info">Browser mode · Generate/download kind-config.yaml or run in VS Code to spool clusters</span>`;
+          renderPrereqsBar();
           $("#cs-clusters").innerHTML = `<span class="hint">Cluster lifecycle commands require the VS Code extension host.</span>`;
           return;
         }
         vscodeApi.postMessage({ command: "cluster:status" });
+        vscodeApi.postMessage({ command: "zarf:status" });
+        vscodeApi.postMessage({ command: "services:status" });
       }
 
       $("#cs-refresh").onclick = refreshStatus;
+      $("#zf-top-dlinit").onclick = () => {
+        if (!vscodeApi || busy) return;
+        logEl.textContent = "";
+        busy = true;
+        DT.status(stEl, "ok", "Pulling Zarf init package…");
+        vscodeApi.postMessage({ command: "zarf:downloadInit" });
+      };
 
       $("#cs-create").onclick = () => {
         const name = ($("#cs-name").value || "").trim();
@@ -488,11 +615,11 @@
           return;
         }
         if (!vscodeApi) {
-          DT.status(stEl, "warn", "Running in browser mode. Copy or download kind-config.yaml and run: " + cliCommand());
+          DT.status(stEl, "warn", "Browser mode: " + cliCommand());
           return;
         }
-        if (creating) return;
-        creating = true;
+        if (busy) return;
+        busy = true;
         $("#cs-create").disabled = true;
         logEl.textContent = "";
         DT.status(stEl, "ok", `Creating kind cluster "${name}"…`);
@@ -522,17 +649,86 @@
 
       $("#cs-clusters").addEventListener("click", e => {
         if (!vscodeApi) return;
+
         const useBtn = e.target.closest("[data-cuse]");
         if (useBtn) {
           vscodeApi.postMessage({ command: "cluster:useContext", name: useBtn.dataset.cuse });
           return;
         }
+
         const delBtn = e.target.closest("[data-cdel]");
         if (delBtn) {
           const name = delBtn.dataset.cdel;
           if (!confirm(`Delete kind cluster "${name}"?`)) return;
           DT.status(stEl, "warn", `Deleting cluster "${name}"…`);
           vscodeApi.postMessage({ command: "cluster:delete", name });
+          return;
+        }
+
+        const zInitBtn = e.target.closest("[data-zinit]");
+        if (zInitBtn) {
+          if (busy) return;
+          const context = zInitBtn.dataset.zinit;
+          logEl.textContent = "";
+          busy = true;
+          DT.status(stEl, "ok", `Initializing Zarf on "${context}"…`);
+          vscodeApi.postMessage({ command: "zarf:init", context, components: [], registryMode: "", packageSource: "" });
+          return;
+        }
+
+        const zDestBtn = e.target.closest("[data-zdestroy]");
+        if (zDestBtn) {
+          if (busy) return;
+          const context = zDestBtn.dataset.zdestroy;
+          if (!confirm(`Destroy Zarf on "${context}"?`)) return;
+          logEl.textContent = "";
+          busy = true;
+          DT.status(stEl, "warn", `Destroying Zarf on "${context}"…`);
+          vscodeApi.postMessage({ command: "zarf:destroy", context, removeComponents: false });
+          return;
+        }
+
+        const pInstBtn = e.target.closest("[data-pinst]");
+        if (pInstBtn) {
+          if (busy) return;
+          const ctx = pInstBtn.dataset.pinst;
+          logEl.textContent = "";
+          busy = true;
+          DT.status(stEl, "ok", `Installing Periscope on "${ctx}"…`);
+          vscodeApi.postMessage({
+            command: "services:periscopeInstall",
+            namespace: "periscope",
+            version: "",
+            serviceType: "NodePort",
+            nodePort: 30080,
+            kubeContext: ctx,
+          });
+          return;
+        }
+
+        const pUninstBtn = e.target.closest("[data-puninst]");
+        if (pUninstBtn) {
+          if (busy) return;
+          const ctx = pUninstBtn.dataset.puninst;
+          if (!confirm(`Uninstall Periscope from "${ctx}"?`)) return;
+          logEl.textContent = "";
+          busy = true;
+          DT.status(stEl, "warn", `Uninstalling Periscope from "${ctx}"…`);
+          vscodeApi.postMessage({
+            command: "services:periscopeUninstall",
+            namespace: "periscope",
+            kubeContext: ctx,
+          });
+          return;
+        }
+
+        const pPfBtn = e.target.closest("[data-ppf]");
+        if (pPfBtn) {
+          vscodeApi.postMessage({
+            command: "services:periscopePortForward",
+            namespace: "periscope",
+            kubeContext: pPfBtn.dataset.ppf,
+          });
         }
       });
 
@@ -541,45 +737,37 @@
         if (!msg || typeof msg !== "object") return;
 
         if (msg.command === "cluster:statusResult") {
-          const p = msg.prereqs || {};
-          $("#cs-prereqs").innerHTML = [
-            p.kind?.installed ? `<span class="badge ok">kind ✓ ${DT.esc((p.kind.version || "").split(" ")[1] || "")}</span>` : `<span class="badge err">kind not found</span>`,
-            p.docker?.running ? `<span class="badge ok">docker ✓</span>` : `<span class="badge err">docker not running</span>`,
-            p.kubectl?.installed ? `<span class="badge ok">kubectl ✓ ${DT.esc(p.kubectl.version || "")}</span>` : `<span class="badge warn">kubectl missing</span>`,
-          ].join("");
-
-          const cl = msg.clusters || {};
-          $("#cs-ctx").textContent = cl.currentContext ? `Current context: ${cl.currentContext}` : "";
-          if (!cl.ok) {
-            $("#cs-clusters").innerHTML = `<span class="hint">${DT.esc(cl.error || "Unable to list kind clusters.")}</span>`;
-          } else if (!cl.clusters.length) {
-            $("#cs-clusters").innerHTML = `<span class="hint">No kind clusters running.</span>`;
-          } else {
-            $("#cs-clusters").innerHTML = `<table class="kv"><tbody>${cl.clusters.map(c => `
-              <tr>
-                <td class="k">${DT.esc(c.name)} ${c.isCurrent ? `<span class="badge ok">active</span>` : ""}</td>
-                <td class="v">${c.nodes.length} node${c.nodes.length === 1 ? "" : "s"} (${DT.esc(c.nodes.join(", "))})</td>
-                <td class="cp">
-                  <button class="mini" type="button" data-cuse="${DT.esc(c.name)}">use context</button>
-                  <button class="mini" type="button" data-cdel="${DT.esc(c.name)}">delete</button>
-                </td>
-              </tr>
-            `).join("")}</tbody></table>`;
-          }
-        } else if (msg.command === "cluster:log") {
+          clusterPrereqs = msg.prereqs || {};
+          lastClusters = msg.clusters || {};
+          renderPrereqsBar();
+          renderClustersTable();
+        } else if (msg.command === "zarf:statusResult") {
+          zarfPrereqs = msg.prereqs || {};
+          zarfContextsMap = {};
+          ((msg.contexts && msg.contexts.contexts) || []).forEach(c => {
+            zarfContextsMap[c.name] = c;
+          });
+          renderPrereqsBar();
+          renderClustersTable();
+        } else if (msg.command === "services:statusResult") {
+          svcPrereqs = msg.status || {};
+          periscopeByContext = svcPrereqs.periscopeByContext || {};
+          renderPrereqsBar();
+          renderClustersTable();
+        } else if (msg.command === "cluster:log" || msg.command === "zarf:log" || msg.command === "services:log") {
           logEl.textContent += msg.text;
           logEl.scrollTop = logEl.scrollHeight;
         } else if (msg.command === "cluster:createDone") {
-          creating = false;
+          busy = false;
           $("#cs-create").disabled = false;
-          if (msg.ok) {
-            DT.status(stEl, "ok", `Cluster "${msg.name}" is ready.`);
-          } else {
-            DT.status(stEl, "err", msg.error || "Cluster creation failed.");
-          }
+          DT.status(stEl, msg.ok ? "ok" : "err", msg.ok ? `Cluster "${msg.name}" is ready.` : (msg.error || "Cluster creation failed."));
           refreshStatus();
         } else if (msg.command === "cluster:actionDone") {
           DT.status(stEl, msg.ok ? "ok" : "err", msg.message || "");
+          refreshStatus();
+        } else if (msg.command === "zarf:opDone" || msg.command === "services:opDone") {
+          busy = false;
+          DT.status(stEl, msg.ok ? "ok" : "err", msg.ok ? (msg.message || "Done.") : (msg.error || "Operation failed."));
           refreshStatus();
         } else if (msg.command === "cluster:yamlLoaded" && typeof msg.yaml === "string") {
           yamlEl.value = msg.yaml;

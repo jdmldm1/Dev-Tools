@@ -46,8 +46,38 @@ class FavoritesStore {
   }
 }
 
+class GroupStateStore {
+  constructor(context) {
+    this.context = context;
+    this.storageKey = "devTools.groupState";
+  }
+
+  getMap() {
+    if (!this.context || !this.context.globalState) return {};
+    const saved = this.context.globalState.get(this.storageKey);
+    return saved && typeof saved === "object" ? saved : {};
+  }
+
+  isExpanded(key, defaultExpanded = true) {
+    const map = this.getMap();
+    return Object.prototype.hasOwnProperty.call(map, key) ? !!map[key] : defaultExpanded;
+  }
+
+  async setExpanded(key, expanded) {
+    const map = { ...this.getMap(), [key]: !!expanded };
+    if (this.context && this.context.globalState) {
+      await this.context.globalState.update(this.storageKey, map);
+    }
+    return map;
+  }
+}
+
 class CategoryTreeItem {
-  constructor(vscode, label, collapsibleState = vscode.TreeItemCollapsibleState.Expanded) {
+  constructor(vscode, label, collapsibleState = vscode.TreeItemCollapsibleState.Expanded, stateKey = "") {
+    if (stateKey) {
+      this.id = `cat:${stateKey}`;
+      this.stateKey = stateKey;
+    }
     this.label = label;
     this.collapsibleState = collapsibleState;
     this.contextValue = "category";
@@ -92,10 +122,11 @@ class ToolTreeItem {
 }
 
 class SheetsTreeProvider {
-  constructor(vscode, catalog, favoritesStore) {
+  constructor(vscode, catalog, favoritesStore, groupStateStore = null) {
     this.vscode = vscode;
     this.catalog = catalog;
     this.favoritesStore = favoritesStore;
+    this.groupStateStore = groupStateStore;
     this._onDidChangeTreeData = new vscode.EventEmitter();
     this.onDidChangeTreeData = this._onDidChangeTreeData.event;
   }
@@ -111,7 +142,14 @@ class SheetsTreeProvider {
   getChildren(element) {
     if (!element) {
       const categories = Array.from(this.catalog.sheetsByGroup.keys());
-      return categories.map(group => new CategoryTreeItem(this.vscode, group, this.vscode.TreeItemCollapsibleState.Collapsed));
+      return categories.map(group => {
+        const key = `sheets:${group}`;
+        const expanded = this.groupStateStore ? this.groupStateStore.isExpanded(key, false) : false;
+        const state = expanded
+          ? this.vscode.TreeItemCollapsibleState.Expanded
+          : this.vscode.TreeItemCollapsibleState.Collapsed;
+        return new CategoryTreeItem(this.vscode, group, state, key);
+      });
     }
 
     if (element instanceof CategoryTreeItem) {
@@ -127,10 +165,11 @@ class SheetsTreeProvider {
 }
 
 class ToolsTreeProvider {
-  constructor(vscode, catalog, favoritesStore) {
+  constructor(vscode, catalog, favoritesStore, groupStateStore = null) {
     this.vscode = vscode;
     this.catalog = catalog;
     this.favoritesStore = favoritesStore;
+    this.groupStateStore = groupStateStore;
     this._onDidChangeTreeData = new vscode.EventEmitter();
     this.onDidChangeTreeData = this._onDidChangeTreeData.event;
   }
@@ -146,7 +185,14 @@ class ToolsTreeProvider {
   getChildren(element) {
     if (!element) {
       const categories = Array.from(this.catalog.toolsByGroup.keys());
-      return categories.map(group => new CategoryTreeItem(this.vscode, group));
+      return categories.map(group => {
+        const key = `tools:${group}`;
+        const expanded = this.groupStateStore ? this.groupStateStore.isExpanded(key, true) : true;
+        const state = expanded
+          ? this.vscode.TreeItemCollapsibleState.Expanded
+          : this.vscode.TreeItemCollapsibleState.Collapsed;
+        return new CategoryTreeItem(this.vscode, group, state, key);
+      });
     }
 
     if (element instanceof CategoryTreeItem) {
@@ -222,6 +268,7 @@ class FavoritesTreeProvider {
 module.exports = {
   DEFAULT_FAVORITES,
   FavoritesStore,
+  GroupStateStore,
   SheetsTreeProvider,
   ToolsTreeProvider,
   FavoritesTreeProvider,

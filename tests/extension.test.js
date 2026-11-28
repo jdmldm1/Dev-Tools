@@ -12,7 +12,13 @@ const { NatsRelay } = require(path.join(root, "src/nats-relay"));
 const { isValidClusterName } = require(path.join(root, "src/cluster-manager"));
 const { ZarfManager, buildInitArgs, buildDestroyArgs, parseZarfStateSecret } = require(path.join(root, "src/zarf-manager"));
 const { buildUpgradeArgs } = require(path.join(root, "src/helm-manager"));
-const { FavoritesStore, SheetsTreeProvider, ToolsTreeProvider, FavoritesTreeProvider } = require(path.join(root, "src/tree-providers"));
+const {
+  WINDOWS_TOOLS,
+  buildNatsDockerArgs,
+  buildPortainerDockerArgs,
+  buildPeriscopeHelmArgs,
+} = require(path.join(root, "src/services-manager"));
+const { FavoritesStore, GroupStateStore, SheetsTreeProvider, ToolsTreeProvider, FavoritesTreeProvider } = require(path.join(root, "src/tree-providers"));
 const { DT } = require(path.join(root, "tests/harness"));
 
 test("catalog loader loads all sheets and tools from catalog.js", () => {
@@ -251,4 +257,79 @@ test("tree providers and favorites store manage starred sheets and tools", async
   const favItems = favoritesProvider.getChildren();
   assert.ok(favItems.some(i => i.favKey === "tool:jwt"), "favorites view includes starred tool");
   assert.ok(!favItems.some(i => i.favKey === "sheet:git"), "favorites view excludes unstarred sheet");
+});
+
+test("ServicesManager builders and Other Services helpers produce expected args", () => {
+  assert.deepEqual(
+    buildNatsDockerArgs({ name: "nats", clientPort: 4222, httpPort: 8222, jetstream: true }),
+    [
+      "run", "-d", "--name", "nats", "--restart", "unless-stopped",
+      "-p", "4222:4222", "-p", "8222:8222", "-p", "6222:6222",
+      "nats:latest", "-m", "8222", "-js",
+    ]
+  );
+
+  const portArgs = buildPortainerDockerArgs({ name: "portainer", httpsPort: 9443, httpPort: 9000, passwordFile: "/tmp/pass" });
+  assert.ok(portArgs.includes("portainer/portainer-ce:latest"));
+  assert.ok(portArgs.includes("--admin-password-file"));
+  assert.ok(portArgs.includes("/tmp/portainer_admin_pass"));
+
+  assert.deepEqual(
+    buildPeriscopeHelmArgs({ namespace: "periscope", version: "0.3.7", serviceType: "NodePort", nodePort: 30080 }),
+    [
+      "upgrade", "--install", "periscope",
+      "oci://ghcr.io/jdmldm1/charts/periscope",
+      "--namespace", "periscope", "--create-namespace",
+      "--version", "0.3.7",
+      "--set", "service.type=NodePort",
+      "--set", "service.nodePort=30080",
+    ]
+  );
+
+  assert.deepEqual(
+    WINDOWS_TOOLS.map(t => t.id),
+    ["nats", "zarf", "kind", "helm", "k9s", "kubectl"]
+  );
+
+  assert.match(DT.lib.buildNatsDockerCmd({}), /nats:latest -m 8222 -js/);
+  assert.match(DT.lib.buildPortainerDockerCmd({}), /phalanx-nomad/);
+  assert.match(DT.lib.buildPeriscopeHelmCmd({}), /oci:\/\/ghcr\.io\/jdmldm1\/charts\/periscope/);
+});
+
+test("Environment Setup is first, UCI is second, and GroupStateStore persists sidebar state", async () => {
+  const catalog = loadCatalog(root);
+  const groupNames = Array.from(catalog.toolsByGroup.keys());
+  assert.equal(groupNames[0], "Environment Setup");
+  assert.equal(groupNames[1], "UCI");
+
+  const stateMap = new Map();
+  const mockContext = {
+    globalState: {
+      get: k => stateMap.get(k),
+      update: async (k, v) => stateMap.set(k, v),
+    },
+  };
+  const mockVscode = {
+    ThemeIcon: class { constructor(id) { this.id = id; } },
+    TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
+    EventEmitter: class { constructor() { this.event = () => {}; } fire() {} },
+  };
+
+  const store = new GroupStateStore(mockContext);
+  await store.setExpanded("tools:UCI", false);
+  const firstSheetGroup = Array.from(catalog.sheetsByGroup.keys())[0];
+  await store.setExpanded(`sheets:${firstSheetGroup}`, true);
+
+  const store2 = new GroupStateStore(mockContext);
+  const toolsProvider = new ToolsTreeProvider(mockVscode, catalog, null, store2);
+  const toolCats = toolsProvider.getChildren();
+  const envCat = toolCats.find(c => c.label === "Environment Setup");
+  const uciCat = toolCats.find(c => c.label === "UCI");
+  assert.equal(envCat.collapsibleState, mockVscode.TreeItemCollapsibleState.Expanded);
+  assert.equal(uciCat.collapsibleState, mockVscode.TreeItemCollapsibleState.Collapsed);
+
+  const sheetsProvider = new SheetsTreeProvider(mockVscode, catalog, null, store2);
+  const sheetCats = sheetsProvider.getChildren();
+  const firstSheetCat = sheetCats.find(c => c.label === firstSheetGroup);
+  assert.equal(firstSheetCat.collapsibleState, mockVscode.TreeItemCollapsibleState.Expanded);
 });

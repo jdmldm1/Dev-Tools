@@ -5,6 +5,7 @@ const { NatsRelay } = require("./nats-relay");
 const { ClusterManager } = require("./cluster-manager");
 const { ZarfManager } = require("./zarf-manager");
 const { HelmManager } = require("./helm-manager");
+const { ServicesManager } = require("./services-manager");
 
 class WebviewManager {
   constructor(vscode, context, catalog) {
@@ -18,6 +19,7 @@ class WebviewManager {
     this.clusterManager = new ClusterManager();
     this.zarfManager = new ZarfManager();
     this.helmManager = new HelmManager();
+    this.servicesManager = new ServicesManager();
 
     // Listen to theme changes in VS Code and notify webviews
     this.vscode.window.onDidChangeActiveColorTheme(theme => {
@@ -459,6 +461,125 @@ class WebviewManager {
       if (uris && uris[0]) {
         const yaml = fs.readFileSync(uris[0].fsPath, "utf8");
         panel.webview.postMessage({ command: "helm:valuesLoaded", yaml, fileName: path.basename(uris[0].fsPath) }).then(null, () => {});
+      }
+    } else if (message.command === "services:status") {
+      const status = await this.servicesManager.checkPrereqsAndStatus(message.binDir || undefined);
+      panel.webview.postMessage({ command: "services:statusResult", status }).then(null, () => {});
+    } else if (message.command === "services:dockerContainers") {
+      const [status, containers] = await Promise.all([
+        this.servicesManager.checkPrereqsAndStatus(message.binDir || undefined),
+        this.servicesManager.listDockerContainers(message.all !== false),
+      ]);
+      panel.webview.postMessage({ command: "services:dockerResult", status, containers }).then(null, () => {});
+    } else if (message.command === "services:dockerAction") {
+      try {
+        await this.servicesManager.dockerContainerAction({
+          name: message.name,
+          action: message.action,
+          onLog: text => panel.webview.postMessage({ command: "services:log", text }).then(null, () => {}),
+        });
+        panel.webview.postMessage({ command: "services:opDone", ok: true, message: `Docker ${message.action} on "${message.name}" completed.` }).then(null, () => {});
+      } catch (err) {
+        panel.webview.postMessage({ command: "services:log", text: `\nError: ${err.message}\n` }).then(null, () => {});
+        panel.webview.postMessage({ command: "services:opDone", ok: false, error: err.message }).then(null, () => {});
+      }
+    } else if (message.command === "services:natsAction") {
+      try {
+        await this.servicesManager.natsAction({
+          action: message.action,
+          name: message.name,
+          clientPort: message.clientPort,
+          httpPort: message.httpPort,
+          jetstream: message.jetstream,
+          onLog: text => panel.webview.postMessage({ command: "services:log", text }).then(null, () => {}),
+        });
+        panel.webview.postMessage({ command: "services:opDone", ok: true, message: `NATS ${message.action} completed.` }).then(null, () => {});
+      } catch (err) {
+        panel.webview.postMessage({ command: "services:log", text: `\nError: ${err.message}\n` }).then(null, () => {});
+        panel.webview.postMessage({ command: "services:opDone", ok: false, error: err.message }).then(null, () => {});
+      }
+    } else if (message.command === "services:portainerAction") {
+      try {
+        await this.servicesManager.portainerAction({
+          action: message.action,
+          name: message.name,
+          password: message.password,
+          httpsPort: message.httpsPort,
+          httpPort: message.httpPort,
+          onLog: text => panel.webview.postMessage({ command: "services:log", text }).then(null, () => {}),
+        });
+        panel.webview.postMessage({ command: "services:opDone", ok: true, message: `Portainer ${message.action} completed.` }).then(null, () => {});
+      } catch (err) {
+        panel.webview.postMessage({ command: "services:log", text: `\nError: ${err.message}\n` }).then(null, () => {});
+        panel.webview.postMessage({ command: "services:opDone", ok: false, error: err.message }).then(null, () => {});
+      }
+    } else if (message.command === "services:periscopeInstall") {
+      try {
+        await this.servicesManager.installPeriscope({
+          namespace: message.namespace,
+          version: message.version,
+          serviceType: message.serviceType,
+          nodePort: message.nodePort,
+          kubeContext: message.kubeContext,
+          onLog: text => panel.webview.postMessage({ command: "services:log", text }).then(null, () => {}),
+        });
+        panel.webview.postMessage({ command: "services:opDone", ok: true, message: "Periscope installed/upgraded." }).then(null, () => {});
+      } catch (err) {
+        panel.webview.postMessage({ command: "services:log", text: `\nError: ${err.message}\n` }).then(null, () => {});
+        panel.webview.postMessage({ command: "services:opDone", ok: false, error: err.message }).then(null, () => {});
+      }
+    } else if (message.command === "services:periscopeUninstall") {
+      try {
+        await this.servicesManager.uninstallPeriscope({
+          namespace: message.namespace,
+          kubeContext: message.kubeContext,
+          onLog: text => panel.webview.postMessage({ command: "services:log", text }).then(null, () => {}),
+        });
+        panel.webview.postMessage({ command: "services:opDone", ok: true, message: "Periscope uninstalled." }).then(null, () => {});
+      } catch (err) {
+        panel.webview.postMessage({ command: "services:log", text: `\nError: ${err.message}\n` }).then(null, () => {});
+        panel.webview.postMessage({ command: "services:opDone", ok: false, error: err.message }).then(null, () => {});
+      }
+    } else if (message.command === "services:periscopePortForward") {
+      const ns = String(message.namespace || "periscope").trim();
+      const ctxFlag = message.kubeContext ? ` --context ${String(message.kubeContext).trim()}` : "";
+      const term = this.vscode.window.createTerminal("Periscope Port-Forward");
+      term.show();
+      term.sendText(`kubectl${ctxFlag} port-forward -n ${ns} svc/periscope 8080:3001`);
+    } else if (message.command === "services:installTool") {
+      try {
+        const ids = message.toolId === "all"
+          ? ["nats", "zarf", "kind", "helm", "k9s", "kubectl"]
+          : [message.toolId];
+        for (const id of ids) {
+          await this.servicesManager.installWindowsTool(id, {
+            binDir: message.binDir || undefined,
+            onLog: text => panel.webview.postMessage({ command: "services:log", text }).then(null, () => {}),
+          });
+        }
+        panel.webview.postMessage({
+          command: "services:opDone",
+          ok: true,
+          message: message.toolId === "all" ? "Installed all Windows CLI tools and added to PATH." : `Installed ${message.toolId} and added to PATH.`,
+        }).then(null, () => {});
+      } catch (err) {
+        panel.webview.postMessage({ command: "services:log", text: `\nError: ${err.message}\n` }).then(null, () => {});
+        panel.webview.postMessage({ command: "services:opDone", ok: false, error: err.message }).then(null, () => {});
+      }
+    } else if (message.command === "services:addPath") {
+      try {
+        const res = await this.servicesManager.addDirToWindowsUserPath(
+          message.binDir || this.servicesManager.getDefaultBinDir(),
+          text => panel.webview.postMessage({ command: "services:log", text }).then(null, () => {})
+        );
+        panel.webview.postMessage({
+          command: "services:opDone",
+          ok: true,
+          message: res.added ? `Added ${res.dir} to Windows User PATH.` : `${res.dir} is already in Windows User PATH.`,
+        }).then(null, () => {});
+      } catch (err) {
+        panel.webview.postMessage({ command: "services:log", text: `\nError: ${err.message}\n` }).then(null, () => {});
+        panel.webview.postMessage({ command: "services:opDone", ok: false, error: err.message }).then(null, () => {});
       }
     } else if (message.command === "download" && message.name) {
       try {

@@ -71,8 +71,9 @@ window.CATALOG = {
     { id: "xsd", title: "XSD Schema Explorer & Validator", group: "UCI", blurb: "Load a schema release; search, browse, trace usage, generate and validate messages." },
     { id: "geo", title: "Coordinates, Distance & Units", group: "XML & Mission Systems", blurb: "Lat/lon DMS ↔ radians, distance and bearing, kt/nmi/FL." },
     { id: "bytes", title: "Bytes: Hex, Base64, Checksums", group: "XML & Mission Systems", blurb: "Hex dump, endianness, floats, CRC-16/32." },
-    { id: "clustersetup", title: "Cluster Setup", group: "Environment Setup", blurb: "Spool up kind clusters, edit or save kind configs, and manage contexts." },
-    { id: "zarf", title: "Zarf", group: "Environment Setup", blurb: "Initialize/destroy Zarf on clusters, deploy packages, view creds & tools." },
+    { id: "clusters", title: "Clusters", group: "Environment Setup", blurb: "Spool up kind clusters, manage Zarf (init, packages, registry), and install Periscope." },
+    { id: "docker", title: "Docker", group: "Environment Setup", blurb: "Inspect and manage running Docker containers and spool up Portainer CE." },
     { id: "helm", title: "Helm", group: "Environment Setup", blurb: "Deploy and upgrade Helm charts, edit release values, rollback, and manage repos." },
+    { id: "coreservices", title: "Core Services", group: "Environment Setup", blurb: "Start NATS in Docker and install core Windows CLI tools into PATH." },
   ],
 };

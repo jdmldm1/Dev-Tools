@@ -1,7 +1,7 @@
 const vscode = require("vscode");
 const { loadCatalog } = require("./catalog-loader");
 const { WebviewManager } = require("./webview-manager");
-const { FavoritesStore, SheetsTreeProvider, ToolsTreeProvider, FavoritesTreeProvider } = require("./tree-providers");
+const { FavoritesStore, GroupStateStore, SheetsTreeProvider, ToolsTreeProvider, FavoritesTreeProvider } = require("./tree-providers");
 const editorCommands = require("./editor-commands");
 
 function extractId(arg, kind) {
@@ -23,8 +23,9 @@ function activate(context) {
 
   // Tree View Data Providers
   const favoritesStore = new FavoritesStore(context);
-  const sheetsProvider = new SheetsTreeProvider(vscode, catalog, favoritesStore);
-  const toolsProvider = new ToolsTreeProvider(vscode, catalog, favoritesStore);
+  const groupStateStore = new GroupStateStore(context);
+  const sheetsProvider = new SheetsTreeProvider(vscode, catalog, favoritesStore, groupStateStore);
+  const toolsProvider = new ToolsTreeProvider(vscode, catalog, favoritesStore, groupStateStore);
   const favoritesProvider = new FavoritesTreeProvider(vscode, catalog, favoritesStore);
 
   const refreshAllViews = () => {
@@ -33,11 +34,23 @@ function activate(context) {
     toolsProvider.refresh();
   };
 
-  context.subscriptions.push(
-    vscode.window.registerTreeDataProvider("dev-tools.sheetsView", sheetsProvider),
-    vscode.window.registerTreeDataProvider("dev-tools.toolsView", toolsProvider),
-    vscode.window.registerTreeDataProvider("dev-tools.favoritesView", favoritesProvider)
-  );
+  const sheetsView = vscode.window.createTreeView("dev-tools.sheetsView", { treeDataProvider: sheetsProvider });
+  const toolsView = vscode.window.createTreeView("dev-tools.toolsView", { treeDataProvider: toolsProvider });
+  const favoritesView = vscode.window.createTreeView("dev-tools.favoritesView", { treeDataProvider: favoritesProvider });
+
+  const wireGroupState = (view) => {
+    context.subscriptions.push(
+      view.onDidExpandElement(e => {
+        if (e.element && e.element.stateKey) groupStateStore.setExpanded(e.element.stateKey, true);
+      }),
+      view.onDidCollapseElement(e => {
+        if (e.element && e.element.stateKey) groupStateStore.setExpanded(e.element.stateKey, false);
+      })
+    );
+  };
+  wireGroupState(sheetsView);
+  wireGroupState(toolsView);
+  context.subscriptions.push(sheetsView, toolsView, favoritesView);
 
   // Tree view refresh & favorite commands
   context.subscriptions.push(

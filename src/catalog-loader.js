@@ -33,11 +33,32 @@ function loadCatalog(extensionPath) {
     sheetsByGroup.get(g).push(s);
   }
 
-  const toolsByGroup = new Map();
+  const TOOL_GROUP_ORDER = [
+    "Environment Setup",
+    "UCI",
+    "Format & Validate",
+    "Encode & Decode",
+    "Translate",
+    "Generate",
+    "Time & Numbers",
+    "Text",
+    "Network & Security",
+    "XML & Mission Systems",
+  ];
+
+  const toolsByGroupRaw = new Map();
   for (const t of tools) {
     const g = t.group || "Other";
-    if (!toolsByGroup.has(g)) toolsByGroup.set(g, []);
-    toolsByGroup.get(g).push(t);
+    if (!toolsByGroupRaw.has(g)) toolsByGroupRaw.set(g, []);
+    toolsByGroupRaw.get(g).push(t);
+  }
+
+  const toolsByGroup = new Map();
+  for (const g of TOOL_GROUP_ORDER) {
+    if (toolsByGroupRaw.has(g)) toolsByGroup.set(g, toolsByGroupRaw.get(g));
+  }
+  for (const [g, list] of toolsByGroupRaw.entries()) {
+    if (!toolsByGroup.has(g)) toolsByGroup.set(g, list);
   }
 
   cachedCatalog = {
