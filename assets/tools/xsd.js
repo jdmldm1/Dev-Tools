@@ -32,8 +32,8 @@
 
   const KIND_LABEL = { element: "message", type: "type", member: "member", value: "value" };
   const CAT_LABEL = { msgtype: "msg type", data: "data", enum: "enum", id: "id", choice: "choice", base: "base", complex: "complex", simple: "simple" };
-  const TABS_COMPLEX = [["members", "Members"], ["diagram", "Diagram"], ["structure", "Structure"], ["usedby", "Used by"], ["sample", "Sample XML"]];
-  const TABS_SIMPLE = [["values", "Values & facets"], ["usedby", "Used by"], ["sample", "Sample value"]];
+  const TABS_COMPLEX = [["members", "Members"], ["diagram", "Diagram"], ["structure", "Structure"], ["usedby", "Used by"], ["sample", "Sample XML"], ["go", "Go Struct"]];
+  const TABS_SIMPLE = [["values", "Values & facets"], ["usedby", "Used by"], ["sample", "Sample value"], ["go", "Go Type"]];
   const short = (s, n = 140) => { const t = (s || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
 
   DT.register({
@@ -49,6 +49,7 @@
         </div>
         <div class="drop" id="drop">
           <div class="opts" style="margin:0">
+            ${(typeof window !== "undefined" && (window.__DT_IS_VSCODE__ || window.__DT_VSCODE_API__)) ? `<button class="btn primary" id="vsload" type="button" title="Load XSD schema from dev-tools.uciSchemaPath setting">Load UCI Schema</button>` : ""}
             <label class="btn">Choose .xsd files<input type="file" id="files" multiple accept=".xsd,.xml" hidden></label>
             <label class="btn">Choose folder<input type="file" id="dir" webkitdirectory hidden></label>
             <label title="Keeps the schema text in this browser's local storage so you don't have to reload it"><input type="checkbox" id="remember" checked> remember in this browser</label>
@@ -94,6 +95,7 @@
         try {
           const t0 = performance.now();
           S.model = lib.xsdModel(files);
+          if (lib.sharedSchema) lib.sharedSchema.model = S.model;
           S.index = lib.xsdIndex(S.model);
           S.files = files; S.cur = null; S.hist = []; S.hi = -1; S.shown = 250; S.family = ""; S.kinds = "all";
           const sm = lib.xsdSummary(S.model), probs = S.model.problems.filter(p => p.level === "error").length, warns = S.model.problems.length - probs;
@@ -122,7 +124,43 @@
       ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
       drop.addEventListener("drop", async e => { await loadFileList(await filesFromDrop(e.dataTransfer)); });
       $("#forget").onclick = async () => { await idb.del("xsd-set"); $("#forget").hidden = true; DT.status($("#st"), "", "Saved schema forgotten. The loaded schema stays until you leave this page."); };
-      idb.get("xsd-set").then(v => { if (v && v.files && v.files.length) { $("#forget").hidden = false; load(v.files, { save: false, restored: true }); } });
+      const vscodeApi = typeof window !== "undefined" ? window.__DT_VSCODE_API__ : null;
+      if ($("#vsload") && vscodeApi) {
+        $("#vsload").onclick = () => {
+          DT.status($("#st"), "", "Loading configured UCI schema from disk…");
+          vscodeApi.postMessage({ command: "uci:loadConfiguredSchema", auto: false });
+        };
+      }
+      if (vscodeApi && typeof window !== "undefined") {
+        const onVsMsg = event => {
+          if (!root.isConnected) return;
+          const msg = event.data;
+          if (!msg) return;
+          if (msg.command === "uci:schemaLoaded" && Array.isArray(msg.files) && msg.files.length) {
+            load(msg.files, { save: false, restored: false });
+          } else if (msg.command === "uci:schemaError" && !msg.auto) {
+            DT.status($("#st"), "err", msg.error || "Failed to load configured UCI schema.");
+          }
+        };
+        window.addEventListener("message", onVsMsg);
+        if (DT.hooks && DT.hooks.cleanup) DT.hooks.cleanup.push(() => window.removeEventListener("message", onVsMsg));
+      }
+      if (lib.sharedSchema && lib.sharedSchema.model) {
+        S.model = lib.sharedSchema.model;
+        S.index = lib.xsdIndex(S.model);
+        const sm = lib.xsdSummary(S.model);
+        DT.status($("#st"), "ok", `Using shared schema · ${sm.elements.toLocaleString()} elements · ${sm.types.toLocaleString()} types`);
+        $("#q").disabled = false;
+        const sel = $("#cat"); sel.innerHTML = `<option value="">all types</option>` + Object.entries(lib.xsdCategoryLabels).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("");
+        $("#vmsgs").innerHTML = [...S.model.elements.keys()].sort().map(n => `<option value="${esc(n)}">`).join("");
+        $("#drop").hidden = true; $("#chg").hidden = false;
+        renderKinds(); renderResults(); renderDetail(); renderSchema();
+      } else if (vscodeApi) {
+        DT.status($("#st"), "", "Loading configured UCI schema…");
+        vscodeApi.postMessage({ command: "uci:loadConfiguredSchema", auto: true });
+      } else {
+        idb.get("xsd-set").then(v => { if (v && v.files && v.files.length) { $("#forget").hidden = false; load(v.files, { save: false, restored: true }); } });
+      }
 
       /* ============================ explore: search ============================ */
       const KINDS = [["all", "All"], ["element", "Messages"], ["type", "Types"], ["member", "Members"], ["value", "Enum values"]];
@@ -170,7 +208,7 @@
         if (cur.kind === "type" && !m.types.has(cur.a)) return;
         if (tab) S.tab = tab;
         else if (cur.kind === "element") S.tab = "diagram";                                   // a message opens on its composition picture
-        else { const ty = m.types.get(cur.a); S.tab = ty && ty.kind === "simple" ? "values" : (["members", "diagram", "structure", "usedby", "sample"].includes(S.tab) ? S.tab : "members"); }
+        else { const ty = m.types.get(cur.a); S.tab = ty && ty.kind === "simple" ? "values" : (["members", "diagram", "structure", "usedby", "sample", "go"].includes(S.tab) ? S.tab : "members"); }
         if (S.cur && S.cur.key === cur.key && !cur.highlight && !cur.filterValue) { renderDetail(); return; }
         S.cur = { ...cur, key: s };
         if (push) { S.hist = S.hist.slice(0, S.hi + 1); S.hist.push({ s, tab: S.tab }); S.hi = S.hist.length - 1; }
@@ -226,7 +264,42 @@
           <div id="tabbody"></div>`;
         if (!t) { $("#tabbody").innerHTML = `<div class="hint">Type "${esc(typeName)}" is built in or defined in a file you have not loaded.</div>`; return; }
         const body = $("#tabbody");
-        ({ members: tabMembers, diagram: tabDiagram, structure: tabStructure, usedby: tabUsedBy, sample: tabSample, values: tabValues }[S.tab])(body, t, el);
+        ({ members: tabMembers, diagram: tabDiagram, structure: tabStructure, usedby: tabUsedBy, sample: tabSample, values: tabValues, go: tabGo }[S.tab])(body, t, el);
+      }
+
+      /* ---- Go Struct ---- */
+      function tabGo(body, t, el) {
+        const target = el ? el.name : t.name;
+        body.innerHTML = `
+          <div class="opts" style="margin:0 0 8px">
+            <label>Package <input type="text" id="gpkg" class="mono" value="uci" style="width:110px"></label>
+            <label><input type="checkbox" id="gdeps" checked> include dependencies</label>
+            <label><input type="checkbox" id="ghelp" checked> Validate() &amp; helpers</label>
+            <button class="btn primary" id="gcp" type="button">Copy Go</button>
+            <button class="btn" id="gdl" type="button">Download .go</button>
+            <button class="btn" id="gopen" type="button">Open in Go Codegen</button>
+          </div>
+          <div class="status" id="gst"></div>
+          <textarea id="gout" readonly spellcheck="false" style="min-height:380px"></textarea>`;
+        const run = () => {
+          try {
+            const res = lib.xsdToGo(S.model, [target], {
+              packageName: ($("#gpkg").value || "uci").trim(),
+              includeDeps: $("#gdeps").checked,
+              includeHelpers: $("#ghelp").checked,
+            });
+            $("#gout").value = res.code;
+            DT.status($("#gst"), "ok", `${res.stats.structs} struct(s), ${res.stats.enums} enum(s) · ${res.stats.lines.toLocaleString()} lines`);
+          } catch (e) {
+            $("#gout").value = "";
+            DT.status($("#gst"), "err", e.message);
+          }
+        };
+        ["#gpkg", "#gdeps", "#ghelp"].forEach(s => $(s).onchange = run);
+        $("#gcp").onclick = e => DT.copy($("#gout").value, e.target);
+        $("#gdl").onclick = () => DT.download(`${target.toLowerCase()}.go`, $("#gout").value, "text/plain");
+        $("#gopen").onclick = () => { lib.pendingGoTarget = target; DT.navigate("#ucigo"); };
+        run();
       }
 
       /* ---- Diagram: the composition of a message or type as a graph (see xsd-diagram.js) ---- */

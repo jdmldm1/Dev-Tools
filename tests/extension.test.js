@@ -19,6 +19,8 @@ const {
   buildPeriscopeHelmArgs,
 } = require(path.join(root, "src/services-manager"));
 const { FavoritesStore, GroupStateStore, SheetsTreeProvider, ToolsTreeProvider, FavoritesTreeProvider } = require(path.join(root, "src/tree-providers"));
+const { EnvironmentTreeProvider } = require(path.join(root, "src/env-tree-provider"));
+const { decodeJwtToken, decodeTimestampToken, describeCronToken, inspectHoverLine } = require(path.join(root, "src/hover-provider"));
 const { DT } = require(path.join(root, "tests/harness"));
 
 test("catalog loader loads all sheets and tools from catalog.js", () => {
@@ -162,6 +164,15 @@ test("Cluster Setup YAML generator, presets, and name validation work", () => {
   const regYaml = DT.lib.kindConfigToYaml(DT.lib.kindPresets.registry);
   assert.ok(regYaml.includes("containerdConfigPatches:"));
   assert.ok(regYaml.includes('/etc/containerd/certs.d'));
+
+  const periYaml = DT.lib.kindConfigToYaml({
+    ...DT.lib.kindPresets.single,
+    autoInstallPeriscope: true,
+    periscopeHostPort: 30081,
+  });
+  assert.ok(periYaml.includes("extraPortMappings:"), "auto-adds extraPortMappings for Periscope");
+  assert.ok(periYaml.includes("containerPort: 30080"));
+  assert.ok(periYaml.includes("hostPort: 30081"));
 });
 
 test("Zarf CLI argument builders and zarf-state secret parser work", () => {
@@ -275,12 +286,23 @@ test("ServicesManager builders and Other Services helpers produce expected args"
   assert.ok(portArgs.includes("/tmp/portainer_admin_pass"));
 
   assert.deepEqual(
-    buildPeriscopeHelmArgs({ namespace: "periscope", version: "0.3.7", serviceType: "NodePort", nodePort: 30080 }),
+    buildPeriscopeHelmArgs({ namespace: "periscope", serviceType: "NodePort", nodePort: 30080 }),
+    [
+      "upgrade", "--install", "periscope",
+      "https://github.com/jdmldm1/Periscope/releases/download/v1.4.4/periscope-0.4.4.tgz",
+      "--namespace", "periscope", "--create-namespace",
+      "--set", "service.type=NodePort",
+      "--set", "service.nodePort=30080",
+    ]
+  );
+
+  assert.deepEqual(
+    buildPeriscopeHelmArgs({ chart: "oci://ghcr.io/jdmldm1/charts/periscope", namespace: "periscope", version: "0.4.4", serviceType: "NodePort", nodePort: 30080 }),
     [
       "upgrade", "--install", "periscope",
       "oci://ghcr.io/jdmldm1/charts/periscope",
       "--namespace", "periscope", "--create-namespace",
-      "--version", "0.3.7",
+      "--version", "0.4.4",
       "--set", "service.type=NodePort",
       "--set", "service.nodePort=30080",
     ]
@@ -293,7 +315,7 @@ test("ServicesManager builders and Other Services helpers produce expected args"
 
   assert.match(DT.lib.buildNatsDockerCmd({}), /nats:latest -m 8222 -js/);
   assert.match(DT.lib.buildPortainerDockerCmd({}), /phalanx-nomad/);
-  assert.match(DT.lib.buildPeriscopeHelmCmd({}), /oci:\/\/ghcr\.io\/jdmldm1\/charts\/periscope/);
+  assert.match(DT.lib.buildPeriscopeHelmCmd({}), /periscope-0\.4\.4\.tgz/);
 });
 
 test("Environment Setup is first, UCI is second, and GroupStateStore persists sidebar state", async () => {
@@ -332,4 +354,209 @@ test("Environment Setup is first, UCI is second, and GroupStateStore persists si
   const sheetCats = sheetsProvider.getChildren();
   const firstSheetCat = sheetCats.find(c => c.label === firstSheetGroup);
   assert.equal(firstSheetCat.collapsibleState, mockVscode.TreeItemCollapsibleState.Expanded);
+  assert.equal(envCat.iconPath.id, "server-environment", "uses category-specific Codicons");
+});
+
+test("hover decoders parse JWTs, Unix timestamps, and cron expressions", () => {
+  const b64u = obj => Buffer.from(JSON.stringify(obj), "utf8").toString("base64url");
+  const nowMs = Date.UTC(2026, 5, 1, 12, 0, 0);
+  const validExp = Math.floor(nowMs / 1000) + 3600;
+  const expiredExp = Math.floor(nowMs / 1000) - 3600;
+
+  const validJwt = `${b64u({ alg: "HS256", typ: "JWT" })}.${b64u({ sub: "alice", exp: validExp })}.sig123`;
+  const decodedValid = decodeJwtToken(validJwt, nowMs);
+  assert.ok(decodedValid, "decodes valid JWT");
+  assert.equal(decodedValid.header.alg, "HS256");
+  assert.equal(decodedValid.payload.sub, "alice");
+  assert.match(decodedValid.expiryStatus, /^Valid \(/);
+
+  const expiredJwt = `${b64u({ alg: "RS256", typ: "JWT" })}.${b64u({ sub: "bob", exp: expiredExp })}.sig456`;
+  const decodedExpired = decodeJwtToken(expiredJwt, nowMs);
+  assert.match(decodedExpired.expiryStatus, /^Expired \(/);
+  assert.equal(decodeJwtToken("not.a.jwt"), null);
+
+  const tsSec = decodeTimestampToken("1700000000", nowMs);
+  assert.equal(tsSec.unit, "seconds");
+  assert.equal(tsSec.iso, "2023-11-14T22:13:20.000Z");
+
+  const tsMs = decodeTimestampToken("1700000000000", nowMs);
+  assert.equal(tsMs.unit, "milliseconds");
+  assert.equal(tsMs.iso, "2023-11-14T22:13:20.000Z");
+  assert.equal(decodeTimestampToken("12345"), null);
+
+  assert.equal(describeCronToken("*/15 * * * *"), "Every 15 minutes");
+  assert.equal(describeCronToken("30 9 * * 1-5"), "At 09:30 on Mon-Fri");
+  assert.equal(describeCronToken("1 2 3 4 5"), null);
+
+  const line = `const token = "${validJwt}"; const cron = "*/5 * * * *"; const ts = 1700000000;`;
+  const jwtHit = inspectHoverLine(line, line.indexOf(validJwt) + 10, nowMs);
+  assert.equal(jwtHit.kind, "jwt");
+  const cronHit = inspectHoverLine(line, line.indexOf("*/5") + 2, nowMs);
+  assert.equal(cronHit.kind, "cron");
+  assert.equal(cronHit.summary, "Every 5 minutes");
+  const tsHit = inspectHoverLine(line, line.indexOf("1700000000") + 3, nowMs);
+  assert.equal(tsHit.kind, "timestamp");
+});
+
+test("EnvironmentTreeProvider lists live Docker containers, kubectl contexts, and Helm releases", async () => {
+  const mockVscode = {
+    ThemeIcon: class { constructor(id, color) { this.id = id; this.color = color; } },
+    ThemeColor: class { constructor(id) { this.id = id; } },
+    TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
+    EventEmitter: class { constructor() { this.event = () => {}; } fire() {} },
+  };
+  const provider = new EnvironmentTreeProvider(mockVscode, {
+    clusterManager: {},
+    servicesManager: {
+      listDockerContainers: async () => ({
+        ok: true,
+        containers: [
+          { name: "redis", image: "redis:7", running: false, status: "Exited (0)" },
+          { name: "nats", image: "nats:latest", running: true, status: "Up 2 hours" },
+        ],
+      }),
+    },
+    helmManager: {
+      listContexts: async () => ({ ok: true, currentContext: "kind-dev", contexts: ["kind-dev", "prod"] }),
+      listReleases: async () => ({
+        ok: true,
+        releases: [{ name: "periscope", namespace: "periscope", chart: "periscope-0.3.7", status: "deployed" }],
+      }),
+    },
+    zarfManager: {
+      listContexts: async () => ({
+        ok: true,
+        currentContext: "kind-dev",
+        contexts: [
+          { name: "kind-dev", isCurrent: true, reachable: true, initialized: true },
+          { name: "prod", isCurrent: false, reachable: true, initialized: false },
+        ],
+      }),
+    },
+  });
+
+  const sections = await provider.getChildren();
+  assert.deepEqual(sections.map(s => s.sectionId), ["docker", "kube", "helm"]);
+
+  const containers = await provider.getChildren(sections[0]);
+  assert.equal(containers[0].label, "nats", "running containers sorted first");
+  assert.equal(containers[0].contextValue, "dockerContainer-running");
+  assert.equal(containers[1].contextValue, "dockerContainer-stopped");
+
+  const contexts = await provider.getChildren(sections[1]);
+  assert.equal(contexts[0].contextValue, "kubeContext-active-kind-zarf");
+  assert.equal(contexts[0].kindClusterName, "dev");
+  assert.equal(contexts[0].zarfInitialized, true);
+  assert.match(contexts[0].description, /zarf/);
+  assert.match(contexts[0].tooltip, /Periscope quick-install method: Zarf/);
+  assert.equal(contexts[1].contextValue, "kubeContext");
+  assert.equal(contexts[1].kindClusterName, "");
+  assert.equal(contexts[1].zarfInitialized, false);
+  assert.match(contexts[1].tooltip, /Periscope quick-install method: Helm/);
+
+  const releases = await provider.getChildren(sections[2]);
+  assert.equal(releases[0].label, "periscope");
+  assert.equal(releases[0].contextValue, "helmRelease");
+});
+
+test("ZarfManager deployPackageToContext switches context and finds local Periscope packages", async () => {
+  const os = require("os");
+  const zm = new ZarfManager();
+  const calls = [];
+  zm.useContext = async ctx => { calls.push(["useContext", ctx]); };
+  zm.deployPackage = async ({ source }) => { calls.push(["deployPackage", source]); return { ok: true }; };
+
+  await zm.deployPackageToContext({ context: "kind-airgap", source: "oci://ghcr.io/jdmldm1/packages/periscope:latest" });
+  assert.deepEqual(calls, [
+    ["useContext", "kind-airgap"],
+    ["deployPackage", "oci://ghcr.io/jdmldm1/packages/periscope:latest"],
+  ]);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "dt-peri-"));
+  try {
+    const pkgFile = path.join(tmpDir, "zarf-package-periscope-amd64-0.3.7.tar.zst");
+    fs.writeFileSync(pkgFile, "");
+    const found = zm.findLocalPeriscopePackages([tmpDir]);
+    assert.ok(found.includes(pkgFile), "discovers local Periscope Zarf package");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("WebviewManager supports multi-tab tools, initialInput, modal confirmations, and synced favorites", async () => {
+  const catalog = loadCatalog(root);
+  const createdPanels = [];
+  let themeDisposed = false;
+  let confirmResponse = undefined; // simulate user cancelling modal
+  let sentTerminal = null;
+  let favSynced = null;
+
+  const mockVscode = {
+    Uri: {
+      joinPath: (base, ...segments) => ({ path: path.posix.join(base.path.replace(/\\/g, "/"), ...segments) }),
+    },
+    ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3, HighContrastLight: 4 },
+    ViewColumn: { Active: 1, Beside: -2 },
+    workspace: {
+      getConfiguration: () => ({ get: (k, def) => def }),
+    },
+    window: {
+      activeColorTheme: { kind: 2 },
+      onDidChangeActiveColorTheme: () => ({ dispose: () => { themeDisposed = true; } }),
+      showWarningMessage: async () => confirmResponse,
+      setStatusBarMessage: () => {},
+      activeTerminal: {
+        show: () => {},
+        sendText: (txt, addNewLine) => { sentTerminal = { txt, addNewLine }; },
+      },
+      createWebviewPanel: (viewType, title, col) => {
+        const posted = [];
+        const panel = {
+          viewType,
+          title,
+          viewColumn: col,
+          posted,
+          reveal: () => {},
+          onDidDispose: () => {},
+          webview: {
+            cspSource: "vscode-webview-test:",
+            html: "",
+            asWebviewUri: uri => ({ toString: () => "vscode-resource://" + uri.path }),
+            onDidReceiveMessage: () => {},
+            postMessage: async msg => { posted.push(msg); return true; },
+          },
+        };
+        createdPanels.push(panel);
+        return panel;
+      },
+    },
+  };
+  const mockContext = { extensionPath: root, extensionUri: { path: root } };
+
+  const wm = new WebviewManager(mockVscode, mockContext, catalog, {
+    onFavoriteChanged: async (favKey, favored) => { favSynced = { favKey, favored }; },
+  });
+
+  const p1 = wm.openToolbox("json", { initialInput: '{"a":1}' });
+  const p2 = wm.openToolbox("regex", { viewColumn: mockVscode.ViewColumn.Beside });
+  assert.notEqual(p1, p2, "separate tool tabs are created");
+  assert.equal(p2.viewColumn, mockVscode.ViewColumn.Beside);
+  assert.ok(p1.webview.html.includes("__DT_INITIAL_INPUT__"), "injects initial input payload");
+
+  // Cancelling destructive delete should NOT invoke deleteCluster
+  let deleted = false;
+  wm.clusterManager.deleteCluster = async () => { deleted = true; };
+  await wm.handleWebviewMessage({ command: "cluster:delete", name: "dev" }, p1);
+  assert.equal(deleted, false, "cancelled modal prevents cluster deletion");
+  assert.ok(p1.posted.some(m => m.command === "cluster:actionDone" && m.ok === false));
+
+  // Cheat sheet terminal send & favorite sync
+  await wm.handleWebviewMessage({ command: "runInTerminal", text: "git status" }, p1);
+  assert.deepEqual(sentTerminal, { txt: "git status", addNewLine: false });
+
+  await wm.handleWebviewMessage({ command: "syncFavorite", favKey: "tool:json", favored: true }, p1);
+  assert.deepEqual(favSynced, { favKey: "tool:json", favored: true });
+
+  wm.dispose();
+  assert.equal(themeDisposed, true, "disposes theme change listener");
 });

@@ -19,13 +19,14 @@
   };
 
   lib.buildPeriscopeHelmCmd = function ({ namespace = "periscope", version = "", serviceType = "NodePort", nodePort = 30080 } = {}) {
+    const chart = "https://github.com/jdmldm1/Periscope/releases/download/v1.4.4/periscope-0.4.4.tgz";
     const args = [
       "helm", "upgrade", "--install", "periscope",
-      "oci://ghcr.io/jdmldm1/charts/periscope",
+      chart,
       "--namespace", String(namespace || "periscope").trim(),
       "--create-namespace",
     ];
-    if (version && String(version).trim()) args.push("--version", String(version).trim());
+    if (version && String(version).trim() && !/\.(?:tgz|tar\.gz)$/i.test(chart)) args.push("--version", String(version).trim());
     if (serviceType && String(serviceType).trim()) args.push("--set", `service.type=${String(serviceType).trim()}`);
     if (serviceType === "NodePort" && nodePort) args.push("--set", `service.nodePort=${Number(nodePort)}`);
     return args.join(" ");
@@ -138,14 +139,23 @@
           }
         });
       }
-      if (idx === 0 && cfg.ports && cfg.ports.length) {
-        lines.push("    extraPortMappings:");
-        cfg.ports.forEach(p => {
-          if (!p.containerPort || !p.hostPort) return;
-          lines.push(`      - containerPort: ${Number(p.containerPort)}`);
-          lines.push(`        hostPort: ${Number(p.hostPort)}`);
-          lines.push(`        protocol: ${p.protocol || "TCP"}`);
-        });
+      if (idx === 0) {
+        const mappedPorts = Array.isArray(cfg.ports) ? cfg.ports.filter(p => p && p.containerPort && p.hostPort) : [];
+        if (cfg.autoInstallPeriscope && !mappedPorts.some(p => Number(p.containerPort) === 30080)) {
+          mappedPorts.push({
+            containerPort: 30080,
+            hostPort: Number(cfg.periscopeHostPort) || 30080,
+            protocol: "TCP",
+          });
+        }
+        if (mappedPorts.length) {
+          lines.push("    extraPortMappings:");
+          mappedPorts.forEach(p => {
+            lines.push(`      - containerPort: ${Number(p.containerPort)}`);
+            lines.push(`        hostPort: ${Number(p.hostPort)}`);
+            lines.push(`        protocol: ${p.protocol || "TCP"}`);
+          });
+        }
       }
     });
 
@@ -165,6 +175,8 @@
       let state = JSON.parse(JSON.stringify(lib.kindPresets.single));
       state.wait = "60s";
       state.globalImage = "";
+      state.autoInstallPeriscope = false;
+      state.periscopeHostPort = 30080;
       let yamlDirty = false;
       let busy = false;
 
@@ -205,7 +217,7 @@
           </div>
           <div id="cs-clusters"><span class="hint">Loading clusters…</span></div>
           <div class="hint" style="margin-top:6px">
-            Periscope base install: <code>oci://ghcr.io/jdmldm1/charts/periscope</code> (namespace <code>periscope</code>, NodePort <code>30080</code>, default creds <code>admin</code> / <code>periscope</code>).
+            Periscope base install: <code>v1.4.4</code> (<code>periscope-0.4.4.tgz</code>, namespace <code>periscope</code>, NodePort <code>30080</code>, default creds <code>admin</code> / <code>periscope</code>).
           </div>
         </div>
 
@@ -243,6 +255,13 @@
               <div class="opts" style="margin-top:10px;margin-bottom:0">
                 <label><input type="checkbox" id="cs-ingress"> Ingress-ready node label</label>
                 <label><input type="checkbox" id="cs-reg"> Containerd certs.d (local registry)</label>
+                <label title="Automatically maps host port -> containerPort 30080 in kind-config.yaml and installs Periscope via Helm after cluster creation">
+                  <input type="checkbox" id="cs-periscope"> Auto-install Periscope (extraPort 30080)
+                </label>
+                <label id="cs-peri-port-wrap" hidden style="gap:5px">
+                  Host port:
+                  <input type="number" id="cs-peri-port" class="mono" value="30080" min="1024" max="65535" style="width:92px;padding:4px 8px">
+                </label>
               </div>
             </div>
 
@@ -426,6 +445,9 @@
         $("#cs-image").value = state.globalImage || "";
         $("#cs-ingress").checked = !!state.ingressPatch;
         $("#cs-reg").checked = !!state.localRegistry;
+        $("#cs-periscope").checked = !!state.autoInstallPeriscope;
+        $("#cs-peri-port").value = Number(state.periscopeHostPort) || 30080;
+        $("#cs-peri-port-wrap").hidden = !state.autoInstallPeriscope;
         $("#cs-podsub").value = state.networking?.podSubnet || "";
         $("#cs-svcsub").value = state.networking?.serviceSubnet || "";
         $("#cs-apiaddr").value = state.networking?.apiServerAddress || "";
@@ -481,6 +503,37 @@
       $("#cs-image").addEventListener("input", e => { state.globalImage = e.target.value; });
       $("#cs-ingress").addEventListener("change", e => { state.ingressPatch = e.target.checked; syncYaml(); });
       $("#cs-reg").addEventListener("change", e => { state.localRegistry = e.target.checked; syncYaml(); });
+      $("#cs-periscope").addEventListener("change", e => {
+        const on = e.target.checked;
+        state.autoInstallPeriscope = on;
+        const hostPort = Number($("#cs-peri-port").value) || 30080;
+        state.periscopeHostPort = hostPort;
+        $("#cs-peri-port-wrap").hidden = !on;
+        if (on) {
+          const existing = state.ports.find(p => Number(p.containerPort) === 30080);
+          if (!existing) {
+            state.ports.push({ hostPort, containerPort: 30080, protocol: "TCP", _periscope: true });
+          } else {
+            existing.hostPort = hostPort;
+          }
+        } else {
+          state.ports = state.ports.filter(p => !(p._periscope && Number(p.containerPort) === 30080));
+        }
+        yamlDirty = false;
+        renderBuilder();
+      });
+      $("#cs-peri-port").addEventListener("input", e => {
+        const hostPort = Number(e.target.value) || 30080;
+        state.periscopeHostPort = hostPort;
+        const existing = state.ports.find(p => Number(p.containerPort) === 30080);
+        if (existing) {
+          existing.hostPort = hostPort;
+          yamlDirty = false;
+          renderBuilder();
+        } else {
+          syncYaml();
+        }
+      });
       $("#cs-podsub").addEventListener("input", e => { state.networking.podSubnet = e.target.value; syncYaml(); });
       $("#cs-svcsub").addEventListener("input", e => { state.networking.serviceSubnet = e.target.value; syncYaml(); });
       $("#cs-apiaddr").addEventListener("input", e => { state.networking.apiServerAddress = e.target.value; syncYaml(); });
@@ -622,13 +675,20 @@
         busy = true;
         $("#cs-create").disabled = true;
         logEl.textContent = "";
-        DT.status(stEl, "ok", `Creating kind cluster "${name}"…`);
+        const withPeriscope = !!$("#cs-periscope").checked;
+        const periHostPort = Number($("#cs-peri-port").value) || 30080;
+        DT.status(stEl, "ok", withPeriscope
+          ? `Creating kind cluster "${name}" + auto-installing Periscope…`
+          : `Creating kind cluster "${name}"…`);
         vscodeApi.postMessage({
           command: "cluster:create",
           name,
           configYaml: yamlEl.value,
           wait: ($("#cs-wait").value || "").trim(),
           image: ($("#cs-image").value || "").trim(),
+          installPeriscope: withPeriscope,
+          periscopeHostPort: periHostPort,
+          periscopeNodePort: 30080,
         });
       };
 
@@ -644,6 +704,7 @@
           configYaml: yamlEl.value,
           wait: ($("#cs-wait").value || "").trim(),
           image: ($("#cs-image").value || "").trim(),
+          installPeriscope: !!$("#cs-periscope").checked,
         });
       };
 
@@ -760,7 +821,10 @@
         } else if (msg.command === "cluster:createDone") {
           busy = false;
           $("#cs-create").disabled = false;
-          DT.status(stEl, msg.ok ? "ok" : "err", msg.ok ? `Cluster "${msg.name}" is ready.` : (msg.error || "Cluster creation failed."));
+          const okMsg = msg.periscopeInstalled
+            ? `Cluster "${msg.name}" is ready with Periscope at http://localhost:${msg.periscopeHostPort || 30080}.`
+            : `Cluster "${msg.name}" is ready.`;
+          DT.status(stEl, msg.ok ? "ok" : "err", msg.ok ? okMsg : (msg.error || "Cluster creation failed."));
           refreshStatus();
         } else if (msg.command === "cluster:actionDone") {
           DT.status(stEl, msg.ok ? "ok" : "err", msg.message || "");

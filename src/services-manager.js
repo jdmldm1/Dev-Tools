@@ -82,22 +82,28 @@ function buildPortainerDockerArgs({
   return args;
 }
 
+const DEFAULT_PERISCOPE_CHART = "https://github.com/jdmldm1/Periscope/releases/download/v1.4.4/periscope-0.4.4.tgz";
+const DEFAULT_PERISCOPE_VERSION = "";
+
 function buildPeriscopeHelmArgs({
   release = "periscope",
+  chart = DEFAULT_PERISCOPE_CHART,
   namespace = "periscope",
-  version = "",
+  version = DEFAULT_PERISCOPE_VERSION,
   serviceType = "NodePort",
   nodePort = 30080,
   kubeContext = "",
 } = {}) {
+  const chartRef = String(chart || DEFAULT_PERISCOPE_CHART).trim();
   const args = [
     "upgrade", "--install",
     String(release || "periscope").trim(),
-    "oci://ghcr.io/jdmldm1/charts/periscope",
+    chartRef,
     "--namespace", String(namespace || "periscope").trim(),
     "--create-namespace",
   ];
-  if (version && String(version).trim()) {
+  const isArchiveRef = /\.(?:tgz|tar\.gz)$/i.test(chartRef);
+  if (!isArchiveRef && version && String(version).trim()) {
     args.push("--version", String(version).trim());
   }
   if (serviceType && String(serviceType).trim()) {
@@ -457,8 +463,27 @@ class ServicesManager {
     }
   }
 
-  async installPeriscope({ namespace = "periscope", version = "", serviceType = "NodePort", nodePort = 30080, kubeContext = "", onLog }) {
-    const args = buildPeriscopeHelmArgs({ namespace, version, serviceType, nodePort, kubeContext });
+  async downloadZarfPackageToCache(url, onLog) {
+    const fileName = path.basename(new URL(url).pathname) || "zarf-package-periscope.tar.zst";
+    const dest = path.join(this.getZarfCacheDir(), fileName);
+    if (fs.existsSync(dest)) {
+      if (onLog) onLog(`Using cached Zarf package: ${dest}\n`);
+      return dest;
+    }
+    await downloadFile(url, dest, onLog);
+    return dest;
+  }
+
+  async installPeriscope({
+    chart = DEFAULT_PERISCOPE_CHART,
+    namespace = "periscope",
+    version = DEFAULT_PERISCOPE_VERSION,
+    serviceType = "NodePort",
+    nodePort = 30080,
+    kubeContext = "",
+    onLog,
+  }) {
+    const args = buildPeriscopeHelmArgs({ chart, namespace, version, serviceType, nodePort, kubeContext });
     await streamCmd("helm", args, onLog);
   }
 
@@ -557,6 +582,8 @@ class ServicesManager {
 module.exports = {
   ServicesManager,
   WINDOWS_TOOLS,
+  DEFAULT_PERISCOPE_CHART,
+  DEFAULT_PERISCOPE_VERSION,
   buildNatsDockerArgs,
   buildPortainerDockerArgs,
   buildPeriscopeHelmArgs,

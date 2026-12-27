@@ -10,6 +10,95 @@ const DEFAULT_FAVORITES = [
   "tool:base64",
 ];
 
+const GROUP_ICONS = {
+  "Environment Setup": "server-environment",
+  "UCI": "radio-tower",
+  "Format & Validate": "checklist",
+  "Encode & Decode": "symbol-key",
+  "Translate": "arrow-swap",
+  "Generate": "sparkle",
+  "Time & Numbers": "clock",
+  "Text": "symbol-string",
+  "Network & Security": "shield",
+  "XML & Mission Systems": "code",
+  "CLI & DevOps": "terminal",
+  "Shell & System": "terminal-bash",
+  "Languages & Data": "file-code",
+  "Web": "globe",
+};
+
+const TOOL_ICONS = {
+  clusters: "server-environment",
+  docker: "vm",
+  helm: "package",
+  coreservices: "plug",
+  nats: "radio-tower",
+  cal: "pulse",
+  bridge: "git-compare",
+  ucilab: "graph-line",
+  ucigo: "file-code",
+  ucisim: "play-circle",
+  msgbuilder: "edit",
+  xsd: "type-hierarchy",
+  schemadiff: "diff",
+  json: "json",
+  xml: "code",
+  yaml: "list-tree",
+  csv: "table",
+  regex: "regex",
+  diff: "diff",
+  base64: "file-binary",
+  url: "link",
+  escape: "symbol-operator",
+  types: "symbol-interface",
+  curl: "terminal-cmd",
+  httpreq: "globe",
+  proto: "symbol-struct",
+  generate: "key",
+  qr: "qrcode",
+  time: "clock",
+  cron: "calendar",
+  numbers: "symbol-numeric",
+  color: "symbol-color",
+  case: "case-sensitive",
+  text: "whole-word",
+  unicode: "symbol-text",
+  jwt: "lock",
+  hash: "shield",
+  totp: "pass",
+  chmod: "law",
+  cidr: "broadcast",
+  geo: "compass",
+  bytes: "file-binary",
+};
+
+const SHEET_ICONS = {
+  git: "git-branch",
+  "github-cli": "github",
+  glab: "git-merge",
+  docker: "vm",
+  kubectl: "server-environment",
+  helm: "package",
+  nats: "radio-tower",
+  terraform: "layers",
+  linux: "terminal-linux",
+  bash: "terminal-bash",
+  powershell: "terminal-powershell",
+  curl: "globe",
+  jq: "json",
+  vim: "edit",
+  make: "tools",
+  sql: "database",
+  postgres: "database",
+  regex: "regex",
+  http: "globe",
+  markdown: "markdown",
+  xml: "code",
+  oms: "radio-tower",
+  uci: "radio-tower",
+  "ams-gra": "circuit-board",
+};
+
 class FavoritesStore {
   constructor(context) {
     this.context = context;
@@ -73,15 +162,18 @@ class GroupStateStore {
 }
 
 class CategoryTreeItem {
-  constructor(vscode, label, collapsibleState = vscode.TreeItemCollapsibleState.Expanded, stateKey = "") {
+  constructor(vscode, label, collapsibleState = vscode.TreeItemCollapsibleState.Expanded, stateKey = "", count = null) {
     if (stateKey) {
       this.id = `cat:${stateKey}`;
       this.stateKey = stateKey;
     }
     this.label = label;
+    if (typeof count === "number") {
+      this.description = `${count}`;
+    }
     this.collapsibleState = collapsibleState;
     this.contextValue = "category";
-    this.iconPath = new vscode.ThemeIcon("folder");
+    this.iconPath = new vscode.ThemeIcon(GROUP_ICONS[label] || "folder");
   }
 }
 
@@ -94,7 +186,11 @@ class SheetTreeItem {
     this.tooltip = `${sheet.title} Cheat Sheet\n${sheet.blurb}`;
     this.collapsibleState = vscode.TreeItemCollapsibleState.None;
     this.contextValue = isFavorite ? "sheet-fav" : "sheet";
-    this.iconPath = new vscode.ThemeIcon(isFavorite ? "star-full" : "file-code");
+    const iconId = SHEET_ICONS[sheet.id] || "book";
+    this.iconPath = new vscode.ThemeIcon(
+      isFavorite ? "star-full" : iconId,
+      isFavorite && vscode.ThemeColor ? new vscode.ThemeColor("charts.yellow") : undefined
+    );
     this.command = {
       command: "dev-tools.openSheet",
       title: "Open Cheat Sheet",
@@ -112,7 +208,11 @@ class ToolTreeItem {
     this.tooltip = `${tool.title}\n${tool.blurb}`;
     this.collapsibleState = vscode.TreeItemCollapsibleState.None;
     this.contextValue = isFavorite ? "tool-fav" : "tool";
-    this.iconPath = new vscode.ThemeIcon(isFavorite ? "star-full" : "tools");
+    const iconId = TOOL_ICONS[tool.id] || "tools";
+    this.iconPath = new vscode.ThemeIcon(
+      isFavorite ? "star-full" : iconId,
+      isFavorite && vscode.ThemeColor ? new vscode.ThemeColor("charts.yellow") : undefined
+    );
     this.command = {
       command: "dev-tools.openTool",
       title: "Open Tool",
@@ -144,11 +244,12 @@ class SheetsTreeProvider {
       const categories = Array.from(this.catalog.sheetsByGroup.keys());
       return categories.map(group => {
         const key = `sheets:${group}`;
+        const list = this.catalog.sheetsByGroup.get(group) || [];
         const expanded = this.groupStateStore ? this.groupStateStore.isExpanded(key, false) : false;
         const state = expanded
           ? this.vscode.TreeItemCollapsibleState.Expanded
           : this.vscode.TreeItemCollapsibleState.Collapsed;
-        return new CategoryTreeItem(this.vscode, group, state, key);
+        return new CategoryTreeItem(this.vscode, group, state, key, list.length);
       });
     }
 
@@ -187,11 +288,12 @@ class ToolsTreeProvider {
       const categories = Array.from(this.catalog.toolsByGroup.keys());
       return categories.map(group => {
         const key = `tools:${group}`;
+        const list = this.catalog.toolsByGroup.get(group) || [];
         const expanded = this.groupStateStore ? this.groupStateStore.isExpanded(key, true) : true;
         const state = expanded
           ? this.vscode.TreeItemCollapsibleState.Expanded
           : this.vscode.TreeItemCollapsibleState.Collapsed;
-        return new CategoryTreeItem(this.vscode, group, state, key);
+        return new CategoryTreeItem(this.vscode, group, state, key, list.length);
       });
     }
 
@@ -267,6 +369,9 @@ class FavoritesTreeProvider {
 
 module.exports = {
   DEFAULT_FAVORITES,
+  GROUP_ICONS,
+  TOOL_ICONS,
+  SHEET_ICONS,
   FavoritesStore,
   GroupStateStore,
   SheetsTreeProvider,

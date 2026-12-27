@@ -250,6 +250,36 @@ class ZarfManager {
     return this.spawnStreaming("zarf", ["package", "deploy", String(source).trim(), "--confirm", "--no-color"], onLog);
   }
 
+  async deployPackageToContext({ context, source, onLog }) {
+    if (!source || !String(source).trim()) throw new Error("Package path or OCI reference is required.");
+    if (context && String(context).trim()) {
+      await this.useContext(String(context).trim());
+      if (onLog) onLog(`Switched kubectl context to "${String(context).trim()}".\n`);
+    }
+    return this.deployPackage({ source, onLog });
+  }
+
+  findLocalPeriscopePackages(extraDirs = []) {
+    const dirs = [this.getInitCacheDir(), ...extraDirs.filter(Boolean)];
+    const seen = new Set();
+    const found = [];
+    for (const dir of dirs) {
+      try {
+        if (!fs.existsSync(dir)) continue;
+        for (const name of fs.readdirSync(dir)) {
+          if (/^zarf-package-periscope.*\.tar(\.zst)?$/i.test(name)) {
+            const full = path.join(dir, name);
+            if (!seen.has(full)) {
+              seen.add(full);
+              found.push(full);
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    return found;
+  }
+
   async removePackage({ name, onLog }) {
     if (!name || !String(name).trim()) throw new Error("Package name is required.");
     return this.spawnStreaming("zarf", ["package", "remove", String(name).trim(), "--confirm", "--no-color"], onLog);

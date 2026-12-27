@@ -303,6 +303,74 @@ async function escapeHtml(vscode, webviewManager) {
   }
 }
 
+async function sendSelectionToTool(vscode, webviewManager, catalog) {
+  const target = getActiveSelectionOrDocument(vscode);
+  const text = target ? target.text : "";
+  const inputTools = (catalog && catalog.tools ? catalog.tools : []).filter(
+    t => t.group !== "Environment Setup"
+  );
+
+  // Suggest best-matching tools first based on selection content
+  const trimmed = text.trim();
+  const preferred = [];
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) preferred.push("json", "yaml", "types", "diff");
+  else if (trimmed.startsWith("<")) preferred.push("xml", "xsd", "escape");
+  else if (/^[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*$/.test(trimmed)) preferred.push("jwt");
+  else if (/^https?:\/\//i.test(trimmed)) preferred.push("url", "curl");
+  else if (/^\d{10,13}$/.test(trimmed)) preferred.push("time");
+
+  const sorted = [...inputTools].sort((a, b) => {
+    const ai = preferred.indexOf(a.id);
+    const bi = preferred.indexOf(b.id);
+    if (ai >= 0 && bi >= 0) return ai - bi;
+    if (ai >= 0) return -1;
+    if (bi >= 0) return 1;
+    return 0;
+  });
+
+  const items = sorted.map(t => ({
+    label: t.title,
+    description: preferred.includes(t.id) ? `Suggested · ${t.group}` : t.group,
+    detail: t.blurb,
+    id: t.id,
+  }));
+
+  const picked = await vscode.window.showQuickPick(items, {
+    placeHolder: text
+      ? "Choose a Dev Tool to open with the selected text"
+      : "Choose a Dev Tool to open",
+    matchOnDescription: true,
+    matchOnDetail: true,
+  });
+
+  if (picked && webviewManager) {
+    webviewManager.openToolbox(picked.id, {
+      viewColumn: vscode.ViewColumn.Beside,
+      initialInput: text,
+    });
+  }
+}
+
+async function insertTextIntoEditor(vscode, text, fallbackEditor = null) {
+  const editor = vscode.window.activeTextEditor || fallbackEditor;
+  if (!editor || (editor.document && editor.document.isClosed)) {
+    await vscode.env.clipboard.writeText(text);
+    vscode.window.showInformationMessage("Dev Tools: No active editor — copied output to clipboard instead.");
+    return false;
+  }
+  await editor.edit(editBuilder => {
+    for (const selection of editor.selections) {
+      if (selection.isEmpty) {
+        editBuilder.insert(selection.active, text);
+      } else {
+        editBuilder.replace(selection, text);
+      }
+    }
+  });
+  vscode.window.setStatusBarMessage("Dev Tools: Inserted output into editor", 2500);
+  return true;
+}
+
 module.exports = {
   formatJson,
   minifyJson,
@@ -317,6 +385,8 @@ module.exports = {
   timestampNow,
   hashSelection,
   escapeHtml,
+  sendSelectionToTool,
+  insertTextIntoEditor,
   // Export pure functions for testing
   words,
   camel,

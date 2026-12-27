@@ -62,6 +62,8 @@ window.CATALOG = {
     { id: "chmod", title: "chmod Calculator", group: "Network & Security", blurb: "Octal and symbolic permissions." },
     { id: "cidr", title: "CIDR / Subnet Calculator", group: "Network & Security", blurb: "Subnet math, splitting, range to CIDR." },
     { id: "nats", title: "NATS Explorer", group: "UCI", blurb: "Live subscribe, publish and request/reply, JetStream streams and KV over WebSocket." },
+    { id: "ucigo", title: "UCI Go Codegen", group: "UCI", blurb: "Generate compile-ready Go structs, typed enums, XML/JSON tags, Validate() helpers and round-trip tests from UCI XSD." },
+    { id: "ucisim", title: "UCI Traffic Simulator", group: "UCI", blurb: "Generate realistic UCI mission traffic (orbits, tasking, tracks, faults), stream to NATS/CAL, inspect or export Go fixtures." },
     { id: "schemadiff", title: "Schema Diff", group: "UCI", blurb: "Compare two schema versions: added, removed and changed messages, types and enums, rated breaking or additive." },
     { id: "ucilab", title: "UCI Traffic Lab", group: "UCI", blurb: "Load a capture: who is on the bus, command transactions, validity and latency, a map of tracks, and replay into NATS or a CAL." },
     { id: "msgbuilder", title: "Message Builder", group: "UCI", blurb: "Compose a UCI message from a schema-generated form with live XML, OMS JSON and validation." },

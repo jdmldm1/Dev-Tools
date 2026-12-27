@@ -110,13 +110,23 @@
 
   DT.onShow(async (tool, root) => {
     current = tool;
+    const vscodeApi = window.__DT_VSCODE_API__ || null;
     const bar = document.createElement("div"); bar.className = "dt-tools";
     const out = outputOf(root);
     const targets = DT.tools().filter(t => t.id !== tool.id && t.group !== "UCI" && t.group !== "XML & Mission Systems");
-    bar.innerHTML = (shareable(tool) ? `<button type="button" class="mini" id="dt-share">Share link</button>` : "") +
+    bar.innerHTML = (!vscodeApi && shareable(tool) ? `<button type="button" class="mini" id="dt-share">Share link</button>` : "") +
+      (vscodeApi && out ? `<button type="button" class="mini" id="dt-insert-ed" title="Insert or replace selection in the active VS Code editor">Insert into editor</button>` : "") +
       (out ? `<label class="dt-send">Send output to <select id="dt-sendto" data-noshare aria-label="Send output to another tool"><option value="">…</option>${targets.map(t => `<option value="${t.id}">${DT.esc(t.name)}</option>`).join("")}</select></label>` : "");
     if (bar.innerHTML) root.parentNode.insertBefore(bar, root);
     const sh = bar.querySelector("#dt-share"); if (sh) sh.onclick = copyShare;
+    const ins = bar.querySelector("#dt-insert-ed");
+    if (ins && out && vscodeApi) {
+      ins.onclick = () => {
+        const val = "value" in out ? out.value : out.textContent;
+        if (!val) { DT.toast("Output is empty."); return; }
+        vscodeApi.postMessage({ command: "insertIntoEditor", text: val });
+      };
+    }
     const sel = bar.querySelector("#dt-sendto");
     if (sel) sel.onchange = () => { if (!sel.value) return; DT.pending = out.value; DT.navigate("#" + sel.value); };
 
@@ -129,6 +139,21 @@
       const inp = inputOf(root);
       if (inp) { inp.value = DT.pending; inp.dispatchEvent(new Event("input", { bubbles: true })); inp.dispatchEvent(new Event("change", { bubbles: true })); }
       DT.pending = null;
+    }
+  });
+
+  window.addEventListener("message", event => {
+    const msg = event.data;
+    if (msg && msg.command === "setInput" && typeof msg.text === "string") {
+      const root = document.getElementById("tool");
+      const inp = root && inputOf(root);
+      if (inp) {
+        inp.value = msg.text;
+        inp.dispatchEvent(new Event("input", { bubbles: true }));
+        inp.dispatchEvent(new Event("change", { bubbles: true }));
+      } else {
+        DT.pending = msg.text;
+      }
     }
   });
 

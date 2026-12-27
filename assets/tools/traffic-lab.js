@@ -13,12 +13,20 @@
   lib.trafficLab = function (host, opts) {
     const store = opts.store, live = opts.live !== false;
     let tab = "bus", destroyed = false, lastVer = -1, lastDraw = 0, selectedTx = "", txSort = "recent", txFilter = "", hidePopular = true;
+    let inspIdx = -1, inspSub = "tree", inspMsg = "", inspSys = "", inspValid = "all", inspQuery = "";
     const extra = opts.extraTabs || [];
-    host.innerHTML = `<div class="tabs lab"><button class="tab on" data-t="bus" type="button">Bus</button><button class="tab" data-t="tx" type="button">Transactions</button><button class="tab" data-t="an" type="button">Analysis</button><button class="tab" data-t="map" type="button">Map</button>${extra.map(x => `<button class="tab" data-t="${esc(x.key)}" type="button">${esc(x.label)}</button>`).join("")}<span class="hint" id="lstat" style="margin-left:auto;align-self:center"></span></div><div id="lbody"></div>`;
+    host.innerHTML = `<div class="tabs lab"><button class="tab on" data-t="bus" type="button">Bus</button><button class="tab" data-t="insp" type="button">Inspector</button><button class="tab" data-t="tx" type="button">Transactions</button><button class="tab" data-t="an" type="button">Analysis</button><button class="tab" data-t="map" type="button">Map</button>${extra.map(x => `<button class="tab" data-t="${esc(x.key)}" type="button">${esc(x.label)}</button>`).join("")}<span class="hint" id="lstat" style="margin-left:auto;align-self:center"></span></div><div id="lbody"></div>`;
     const body = host.querySelector("#lbody"), stat = host.querySelector("#lstat");
     const now = () => live ? Date.now() : (store.records.length ? Math.max(...store.records.slice(-200).map(r => r.t)) : 0);
 
-    host.querySelector(".tabs.lab").onclick = e => { const b = e.target.closest(".tab"); if (!b) return; tab = b.dataset.t; host.querySelectorAll(".tabs.lab .tab").forEach(x => x.classList.toggle("on", x === b)); lastVer = -1; mounted = ""; draw(true); };
+    function switchTab(nextTab) {
+      tab = nextTab;
+      host.querySelectorAll(".tabs.lab .tab").forEach(x => x.classList.toggle("on", x.dataset.t === nextTab));
+      lastVer = -1;
+      mounted = "";
+      draw(true);
+    }
+    host.querySelector(".tabs.lab").onclick = e => { const b = e.target.closest(".tab"); if (!b) return; switchTab(b.dataset.t); };
     let mounted = "";
 
     /* ---------------- Bus ---------------- */
@@ -69,7 +77,222 @@
         <div class="meta"><span>${rows.length} messages</span><span>over ${dur(span)}</span><span>${lanes.length} message type${lanes.length === 1 ? "" : "s"}</span></div>
         ${flow.length > 1 ? `<div class="hint" style="margin-bottom:6px">State flow: ${flow.map(esc).join(" → ")}</div>` : ""}
         <div class="chart" style="margin:6px 0"><svg class="ch" viewBox="0 0 ${W} ${H}" width="100%"><g>${lanes.map((n, i) => `<text x="112" y="${24 + i * 24}" text-anchor="end">${esc(n.length > 18 ? n.slice(0, 17) + "…" : n)}</text><line class="grid" x1="120" x2="${W - 30}" y1="${20 + i * 24}" y2="${20 + i * 24}"/>`).join("")}<path d="${line}" fill="none" stroke="#5d6b7c" stroke-width="1.5"/>${dots}</g></svg></div>
-        <div class="tscroll" style="max-height:44vh"><table class="kv"><thead><tr><th>Time</th><th>Δ</th><th>Message</th><th>System</th><th>Where the id is</th><th>States</th></tr></thead><tbody>${rows.map(r => `<tr><td class="v">${clock(r.t)}</td><td>${r.delta ? "+" + dur(r.delta) : ""}</td><td class="v"><b>${esc(r.name || "?")}</b> ${r.valid === false ? badge("err", "invalid") : ""}<div class="hint">${esc(r.topic)}</div></td><td class="v" title="${esc(r.sys)}">${esc(short(r.sys))}</td><td class="v">${esc(r.paths.join(", "))}</td><td class="v">${r.states.map(s => esc(s.value)).join(", ")}</td></tr>`).join("")}</tbody></table></div>`;
+        <div class="tscroll" style="max-height:44vh"><table class="kv"><thead><tr><th>Time</th><th>Δ</th><th>Message</th><th>System</th><th>Where the id is</th><th>States</th></tr></thead><tbody>${rows.map(r => `<tr data-rec="${r.rec ? r.rec.n : ""}" style="cursor:pointer" title="Click to inspect message"><td class="v">${clock(r.t)}</td><td>${r.delta ? "+" + dur(r.delta) : ""}</td><td class="v"><b>${esc(r.name || "?")}</b> ${r.valid === false ? badge("err", "invalid") : ""}<div class="hint">${esc(r.topic)}</div></td><td class="v" title="${esc(r.sys)}">${esc(short(r.sys))}</td><td class="v">${esc(r.paths.join(", "))}</td><td class="v">${r.states.map(s => esc(s.value)).join(", ")}</td></tr>`).join("")}</tbody></table></div>`;
+      const tb = box.querySelector("tbody");
+      if (tb) {
+        tb.onclick = e => {
+          const tr = e.target.closest("tr[data-rec]");
+          if (!tr || !tr.dataset.rec) return;
+          const idx = store.records.findIndex(x => String(x.n) === tr.dataset.rec);
+          if (idx >= 0) { inspIdx = idx; switchTab("insp"); }
+        };
+      }
+    }
+
+    /* ---------------- Deep Message Inspector ---------------- */
+    function drawInspector() {
+      if (mounted !== "insp") {
+        body.innerHTML = `
+          <div class="opts" style="margin:6px 0">
+            <select id="in-msg" class="mono" style="max-width:210px"><option value="">All message types</option></select>
+            <select id="in-sys" class="mono" style="max-width:170px"><option value="">All systems</option></select>
+            <select id="in-val" class="mono" style="max-width:140px">
+              <option value="all">All validity</option>
+              <option value="valid">Valid only</option>
+              <option value="invalid">Invalid only</option>
+            </select>
+            <input type="search" id="in-q" class="mono" placeholder="Field query (e.g. SystemState = DEGRADED or Latitude > 0.6)…" style="flex:1;min-width:220px" value="${esc(inspQuery)}">
+            <span class="hint" id="in-cnt"></span>
+          </div>
+          <div class="status" id="in-qerr" style="margin:0 0 6px;min-height:0"></div>
+          <div class="xg" style="grid-template-columns:minmax(280px,380px) minmax(0,1fr)">
+            <div class="left"><div class="reslist" id="in-list" style="max-height:66vh"></div></div>
+            <div id="in-det"></div>
+          </div>`;
+        body.querySelector("#in-val").value = inspValid;
+        body.querySelector("#in-msg").onchange = e => { inspMsg = e.target.value; fillInspectorList(); fillInspectorDetail(); };
+        body.querySelector("#in-sys").onchange = e => { inspSys = e.target.value; fillInspectorList(); fillInspectorDetail(); };
+        body.querySelector("#in-val").onchange = e => { inspValid = e.target.value; fillInspectorList(); fillInspectorDetail(); };
+        body.querySelector("#in-q").oninput = DT.debounce(e => { inspQuery = e.target.value; fillInspectorList(); fillInspectorDetail(); }, 120);
+        body.querySelector("#in-list").onclick = e => {
+          const row = e.target.closest(".res[data-idx]");
+          if (!row) return;
+          inspIdx = +row.dataset.idx;
+          fillInspectorList();
+          fillInspectorDetail();
+        };
+        mounted = "insp";
+      }
+
+      // Populate filter dropdowns
+      const msgNames = [...new Set(store.records.map(r => r.meta && r.meta.name).filter(Boolean))].sort();
+      const sysIds = [...new Set(store.records.map(r => r.meta && r.meta.header && r.meta.header.systemId).filter(Boolean))].sort();
+      const msgSel = body.querySelector("#in-msg");
+      const sysSel = body.querySelector("#in-sys");
+      msgSel.innerHTML = `<option value="">All message types (${msgNames.length})</option>` + msgNames.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+      sysSel.innerHTML = `<option value="">All systems (${sysIds.length})</option>` + sysIds.map(s => `<option value="${esc(s)}">${esc(short(s))}</option>`).join("");
+      msgSel.value = msgNames.includes(inspMsg) ? inspMsg : "";
+      sysSel.value = sysIds.includes(inspSys) ? inspSys : "";
+
+      fillInspectorList();
+      fillInspectorDetail();
+    }
+
+    function inspectorMatches() {
+      const qErr = body.querySelector("#in-qerr");
+      let fq = null;
+      if (inspQuery.trim()) {
+        const compiled = lib.fieldQuery ? lib.fieldQuery(inspQuery) : null;
+        if (compiled && !compiled.ok) {
+          if (qErr) DT.status(qErr, "warn", compiled.error);
+        } else {
+          if (qErr) DT.status(qErr, "", "");
+          fq = compiled;
+        }
+      } else if (qErr) {
+        DT.status(qErr, "", "");
+      }
+
+      const out = [];
+      for (let i = store.records.length - 1; i >= 0; i--) {
+        const r = store.records[i], m = r.meta || {};
+        if (inspMsg && m.name !== inspMsg) continue;
+        if (inspSys && (!m.header || m.header.systemId !== inspSys)) continue;
+        if (inspValid === "valid" && m.valid !== true) continue;
+        if (inspValid === "invalid" && m.valid !== false) continue;
+        if (fq && fq.ok) {
+          const pf = lib.payloadFields ? lib.payloadFields(r.text).fields : new Map();
+          if (!fq.test(pf, { raw: r.text, topic: r.topic })) continue;
+        }
+        out.push(i);
+        if (out.length >= 400) break;
+      }
+      return out;
+    }
+
+    function fillInspectorList() {
+      const idxs = inspectorMatches();
+      const cnt = body.querySelector("#in-cnt");
+      if (cnt) cnt.textContent = `${idxs.length}${idxs.length >= 400 ? "+" : ""} shown of ${store.records.length.toLocaleString()}`;
+      if (inspIdx < 0 || inspIdx >= store.records.length) inspIdx = idxs.length ? idxs[0] : -1;
+      const list = body.querySelector("#in-list");
+      list.innerHTML = idxs.map(idx => {
+        const r = store.records[idx], m = r.meta || {};
+        const vBadge = m.valid === true ? `<span class="kb k-member">ok</span>` : m.valid === false ? `<span class="kb k-base">err</span>` : `<span class="kb">raw</span>`;
+        return `<div class="res${idx === inspIdx ? " on" : ""}" data-idx="${idx}" title="${esc(r.topic)}">
+          ${vBadge}
+          <b>${esc(m.name || "(raw)")}</b>
+          <span class="sub">${clock(r.t)}${m.header && m.header.systemId ? " · " + esc(short(m.header.systemId)) : ""}</span>
+        </div>`;
+      }).join("") || `<div class="hint" style="padding:12px">No messages match the current filters.</div>`;
+    }
+
+    function findPreviousSameMessage(idx) {
+      const cur = store.records[idx];
+      if (!cur) return null;
+      const cm = cur.meta || {};
+      const cName = cm.name || "";
+      const cSys = (cm.header && cm.header.systemId) || "";
+      for (let i = idx - 1; i >= 0; i--) {
+        const prev = store.records[i], pm = prev.meta || {};
+        if (cName && pm.name !== cName) continue;
+        if (cSys && pm.header && pm.header.systemId && pm.header.systemId !== cSys) continue;
+        return prev;
+      }
+      return null;
+    }
+
+    function fillInspectorDetail() {
+      const box = body.querySelector("#in-det");
+      if (inspIdx < 0 || !store.records[inspIdx]) {
+        box.innerHTML = `<div class="hint" style="padding:12px">Select a message on the left to inspect its schema-annotated tree, field diff, and raw payload.</div>`;
+        return;
+      }
+      const rec = store.records[inspIdx], m = rec.meta || {}, model = opts.getModel && opts.getModel();
+      const prev = findPreviousSameMessage(inspIdx);
+      const validBadge = m.valid === true ? badge("ok", "schema-valid") : m.valid === false ? badge("err", `${(m.errors || []).length} error(s)`) : badge("info", model ? "not validated" : "no schema");
+      const latMs = m.header && Number.isFinite(m.header.ts) ? rec.t - m.header.ts : NaN;
+
+      box.innerHTML = `
+        <div class="dhead">
+          <h2 style="font-size:17px">${esc(m.name || "Message")}</h2>
+          ${validBadge}
+          <span class="hint" style="margin-left:auto">${clock(rec.t)}${Number.isFinite(latMs) ? " · Δ " + dur(latMs) : ""}</span>
+        </div>
+        <div class="meta">
+          <span>topic: <code>${esc(rec.topic || "(none)")}</code></span>
+          ${m.header && m.header.systemId ? `<span>system: <code>${esc(m.header.systemId)}</code></span>` : ""}
+          <span>${rec.text.length.toLocaleString()} bytes</span>
+        </div>
+        <div class="btns" style="margin:4px 0 10px">
+          ${m.name ? `<button class="mini" id="in-go-struct" type="button">Generate Go Struct</button>` : ""}
+          <button class="mini" id="in-go-fix" type="button">Copy as Go Test Fixture</button>
+          <button class="mini" id="in-cp-raw" type="button">Copy Raw</button>
+        </div>
+        <div class="tabs" id="in-subtabs" style="margin:0 0 10px">
+          <button class="tab ${inspSub === "tree" ? "on" : ""}" type="button" data-st="tree">Schema Tree</button>
+          <button class="tab ${inspSub === "diff" ? "on" : ""}" type="button" data-st="diff">Diff vs Previous${prev ? "" : " (none)"}</button>
+          <button class="tab ${inspSub === "fields" ? "on" : ""}" type="button" data-st="fields">All Fields</button>
+          <button class="tab ${inspSub === "raw" ? "on" : ""}" type="button" data-st="raw">Raw Payload</button>
+        </div>
+        <div id="in-subbody"></div>`;
+
+      const goBtn = box.querySelector("#in-go-struct");
+      if (goBtn) goBtn.onclick = () => { lib.pendingGoTarget = m.name; DT.navigate("#ucigo"); };
+      box.querySelector("#in-go-fix").onclick = e => {
+        const snippet = lib.uciSimToGoFixture ? lib.uciSimToGoFixture([rec], "uci") : `var samplePayload = []byte(${JSON.stringify(rec.text)})`;
+        DT.copy(snippet, e.target);
+      };
+      box.querySelector("#in-cp-raw").onclick = e => DT.copy(rec.text, e.target);
+      box.querySelector("#in-subtabs").onclick = e => {
+        const b = e.target.closest("[data-st]");
+        if (!b) return;
+        inspSub = b.dataset.st;
+        fillInspectorDetail();
+      };
+
+      const sub = box.querySelector("#in-subbody");
+      if (inspSub === "tree") {
+        let xmlText = rec.text;
+        if (rec.text.trimStart().startsWith("{") && model && lib.owpJsonToXml) {
+          try { xmlText = lib.owpJsonToXml(model, rec.text).xml; } catch (_) {}
+        }
+        const decoded = lib.uciDecode ? lib.uciDecode(model, xmlText, { validate: !!model }) : null;
+        if (decoded && lib.uciView) {
+          sub.append(lib.uciView(decoded, model));
+        } else {
+          sub.innerHTML = `<pre class="out" style="max-height:54vh">${esc(rec.text)}</pre>`;
+        }
+      } else if (inspSub === "diff") {
+        if (!prev) {
+          sub.innerHTML = `<div class="hint" style="padding:10px">No earlier ${esc(m.name || "matching")} message from this system to compare against.</div>`;
+        } else {
+          const d = lib.payloadDiff(prev.text, rec.text, { loose: true });
+          if (d.same) {
+            sub.innerHTML = `<div class="status ok">Identical to previous message (${clock(prev.t)}).</div>`;
+          } else if (d.structured) {
+            sub.innerHTML = `<div class="hint" style="margin-bottom:6px">${d.changes.length} field change${d.changes.length === 1 ? "" : "s"} vs ${clock(prev.t)}:</div>
+              <div class="tscroll" style="max-height:52vh"><table class="kv"><thead><tr><th>Change</th><th>Field Path</th><th>Previous</th><th>Current</th></tr></thead><tbody>${d.changes.map(c => {
+                const bCls = c.type === "added" ? "ok" : c.type === "removed" ? "err" : "warn";
+                return `<tr><td>${badge(bCls, c.type)}</td><td class="v">${esc(c.path)}</td><td class="v" style="color:var(--muted)">${esc(c.a === undefined ? "—" : String(c.a))}</td><td class="v">${esc(c.b === undefined ? "—" : String(c.b))}</td></tr>`;
+              }).join("")}</tbody></table></div>`;
+          } else {
+            sub.innerHTML = `<div class="hint">Unstructured payload differs from previous message.</div>`;
+          }
+        }
+      } else if (inspSub === "fields") {
+        const pf = lib.payloadFields ? lib.payloadFields(rec.text) : { fields: new Map() };
+        const rows = [...pf.fields.entries()];
+        sub.innerHTML = rows.length
+          ? `<div class="tscroll" style="max-height:54vh">${DT.kv(rows.map(([k, v]) => [k, String(v ?? "")]))}</div>`
+          : `<div class="hint">No structured fields extracted.</div>`;
+      } else {
+        let pretty = rec.text;
+        if (rec.text.trimStart().startsWith("{")) {
+          try { pretty = JSON.stringify(JSON.parse(rec.text), null, 2); } catch (_) {}
+        }
+        sub.innerHTML = `<pre class="out" style="max-height:56vh">${esc(pretty)}</pre>`;
+      }
     }
 
     /* ---------------- Analysis ---------------- */
@@ -179,8 +402,8 @@
       if (!force && store.version === lastVer && tab !== "bus") return;
       if (!force && Date.now() - lastDraw < 900 && tab !== "map") return;
       lastVer = store.version; lastDraw = Date.now();
-      if (tab !== "tx" && tab !== "map") mounted = "";
-      if (tab === "bus") drawBus(); else if (tab === "tx") drawTx(); else if (tab === "an") drawAnalysis(); else if (tab === "map") drawMap();
+      if (tab !== "tx" && tab !== "map" && tab !== "insp") mounted = "";
+      if (tab === "bus") drawBus(); else if (tab === "insp") drawInspector(); else if (tab === "tx") drawTx(); else if (tab === "an") drawAnalysis(); else if (tab === "map") drawMap();
     }
     const timer = setInterval(() => {
       if (destroyed || !host.isConnected) { destroy(); return; }

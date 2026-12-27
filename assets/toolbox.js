@@ -108,6 +108,13 @@
     document.addEventListener("click", e => {
       const b = e.target.closest(".star[data-fav]"); if (!b) return;
       Favs.toggle(b.dataset.fav); renderFavs(); Favs.sync(document);
+      if (window.__DT_VSCODE_API__) {
+        window.__DT_VSCODE_API__.postMessage({
+          command: "syncFavorite",
+          favKey: b.dataset.fav,
+          favored: Favs.has(b.dataset.fav),
+        });
+      }
     });
     Favs.onChange(() => { renderFavs(); Favs.sync(document); });
 

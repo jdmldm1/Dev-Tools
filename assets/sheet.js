@@ -38,6 +38,7 @@
   const S = window.SHEET || parse(document.getElementById("sheet-src").textContent);
   const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const inline = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
+  const isVsCode = typeof window !== "undefined" && !!(window.__DT_IS_VSCODE__ || window.__DT_VSCODE_API__);
   document.title = S.title + " Cheat Sheet";
 
   let total = 0;
@@ -49,7 +50,10 @@
       if (p.row) {
         const [c0, d] = p.row, c = c0.replace(/\u2424/g, "\n");
         total++;
-        body += `<div class="row" data-s="${esc((c + " " + (d || "")).toLowerCase())}"><pre>${esc(c)}</pre><button class="cp" type="button" aria-label="Copy">copy</button>${d ? `<div class="d">${inline(d)}</div>` : ""}</div>`;
+        const actions = isVsCode
+          ? `<div class="row-actions"><button class="run-btn" type="button" title="Send command to VS Code terminal" aria-label="Send to terminal">term</button><button class="cp" type="button" aria-label="Copy">copy</button></div>`
+          : `<button class="cp" type="button" aria-label="Copy">copy</button>`;
+        body += `<div class="row" data-s="${esc((c + " " + (d || "")).toLowerCase())}"><pre>${esc(c)}</pre>${actions}${d ? `<div class="d">${inline(d)}</div>` : ""}</div>`;
       } else {
         const t = p.table;
         total += t.rows.length;
@@ -81,10 +85,29 @@
 
   const grid = document.getElementById("grid"), q = document.getElementById("q");
   grid.addEventListener("click", async e => {
+    const runBtn = e.target.closest(".run-btn");
+    if (runBtn && window.__DT_VSCODE_API__) {
+      const preEl = runBtn.closest(".row").querySelector("pre");
+      if (preEl) {
+        window.__DT_VSCODE_API__.postMessage({ command: "runInTerminal", text: preEl.textContent });
+        runBtn.textContent = "sent";
+        runBtn.classList.add("done");
+        setTimeout(() => { runBtn.textContent = "term"; runBtn.classList.remove("done"); }, 1200);
+      }
+      return;
+    }
     const b = e.target.closest(".cp"); if (!b) return;
-    const txt = b.parentElement.querySelector("pre").textContent;
+    const preEl = b.closest(".row").querySelector("pre");
+    const txt = preEl ? preEl.textContent : "";
     try { await navigator.clipboard.writeText(txt); b.textContent = "copied"; b.classList.add("done"); }
-    catch (_) { const r = document.createRange(); r.selectNodeContents(b.parentElement.querySelector("pre")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = "selected"; }
+    catch (_) {
+      if (window.__DT_VSCODE_API__) {
+        window.__DT_VSCODE_API__.postMessage({ command: "copyText", text: txt });
+        b.textContent = "copied"; b.classList.add("done");
+      } else if (preEl) {
+        const r = document.createRange(); r.selectNodeContents(preEl); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = "selected";
+      }
+    }
     setTimeout(() => { b.textContent = "copy"; b.classList.remove("done"); }, 1300);
   });
   q.addEventListener("input", () => {

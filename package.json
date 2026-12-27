@@ -50,6 +50,11 @@
           "name": "Favorites"
         },
         {
+          "id": "dev-tools.environmentView",
+          "name": "Live Environment",
+          "visibility": "collapsed"
+        },
+        {
           "id": "dev-tools.toolsView",
           "name": "Developer Tools"
         },
@@ -59,6 +64,57 @@
           "visibility": "collapsed"
         }
       ]
+    },
+    "configuration": {
+      "title": "Dev Tools",
+      "properties": {
+        "dev-tools.openToolsInSeparateTabs": {
+          "type": "boolean",
+          "default": true,
+          "description": "Open each developer tool in its own editor tab so active sessions (NATS, XSD, Clusters, etc.) stay alive side by side."
+        },
+        "dev-tools.defaultViewColumn": {
+          "type": "string",
+          "enum": ["active", "beside"],
+          "default": "active",
+          "description": "Editor column where Dev Tools tabs open by default."
+        },
+        "dev-tools.enableHoverDecoders": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show inline decoded previews when hovering Unix timestamps, JWT tokens, and 5-field cron expressions."
+        },
+        "dev-tools.showStatusBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show Dev Tools quick-search and active Kubernetes context items in the status bar."
+        },
+        "dev-tools.periscopeHelmChart": {
+          "type": "string",
+          "default": "https://github.com/jdmldm1/Periscope/releases/download/v1.4.4/periscope-0.4.4.tgz",
+          "description": "Default Helm chart URL or OCI reference used when quick-installing Periscope via Helm."
+        },
+        "dev-tools.periscopeHelmVersion": {
+          "type": "string",
+          "default": "",
+          "description": "Optional explicit Helm chart version (used for OCI or Helm repo charts; ignored for direct .tgz URLs)."
+        },
+        "dev-tools.periscopeZarfPackage": {
+          "type": "string",
+          "default": "",
+          "description": "Default Zarf package source (OCI URL or local .tar.zst path) used when quick-installing Periscope onto a Zarf-initialized cluster. Leave blank to be prompted."
+        },
+        "dev-tools.uciSchemaPath": {
+          "type": "string",
+          "default": "C:\\Users\\JandL\\code\\uci",
+          "description": "Path to a UCI XSD folder, .xsd file, or directory containing a UCI schema .zip archive to auto-load in UCI tools."
+        },
+        "dev-tools.uciAutoLoadSchema": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically load the configured UCI XSD schema (dev-tools.uciSchemaPath) when opening UCI tools in VS Code."
+        }
+      }
     },
     "commands": [
       {
@@ -180,6 +236,97 @@
         "command": "dev-tools.unfavoriteItem",
         "title": "Remove from Favorites",
         "icon": "$(star-full)"
+      },
+      {
+        "command": "dev-tools.openToolBeside",
+        "title": "Open Tool to the Side",
+        "icon": "$(split-horizontal)"
+      },
+      {
+        "command": "dev-tools.openSheetBeside",
+        "title": "Open Cheat Sheet to the Side",
+        "icon": "$(split-horizontal)"
+      },
+      {
+        "command": "dev-tools.sendSelectionToTool",
+        "title": "Open Selection in Tool...",
+        "category": "Dev Tools",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "dev-tools.switchKubeContext",
+        "title": "Switch Kubernetes Context...",
+        "category": "Dev Tools",
+        "icon": "$(server-environment)"
+      },
+      {
+        "command": "dev-tools.showOutput",
+        "title": "Show Output Log",
+        "category": "Dev Tools",
+        "icon": "$(output)"
+      },
+      {
+        "command": "dev-tools.refreshEnvironment",
+        "title": "Refresh Environment",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "dev-tools.env.useContext",
+        "title": "Switch to Context",
+        "icon": "$(check)"
+      },
+      {
+        "command": "dev-tools.env.zarfInit",
+        "title": "Quick Zarf Init",
+        "category": "Dev Tools",
+        "icon": "$(shield)"
+      },
+      {
+        "command": "dev-tools.env.installPeriscope",
+        "title": "Quick Install Periscope (Auto: Zarf / Helm)",
+        "category": "Dev Tools",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "dev-tools.env.deleteKindCluster",
+        "title": "Delete Kind Cluster",
+        "category": "Dev Tools",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "dev-tools.env.dockerStart",
+        "title": "Start Container",
+        "icon": "$(play)"
+      },
+      {
+        "command": "dev-tools.env.dockerStop",
+        "title": "Stop Container",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "dev-tools.env.dockerRestart",
+        "title": "Restart Container",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "dev-tools.env.dockerLogs",
+        "title": "Show Container Logs",
+        "icon": "$(output)"
+      },
+      {
+        "command": "dev-tools.env.helmValues",
+        "title": "Open Values (YAML)",
+        "icon": "$(file-code)"
+      },
+      {
+        "command": "dev-tools.env.helmManifest",
+        "title": "Open Manifest (YAML)",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "dev-tools.env.helmUninstall",
+        "title": "Uninstall Release",
+        "icon": "$(trash)"
       }
     ],
     "submenus": [
@@ -208,6 +355,50 @@
         },
         {
           "command": "dev-tools.unfavoriteItem",
+          "when": "false"
+        },
+        {
+          "command": "dev-tools.openToolBeside",
+          "when": "false"
+        },
+        {
+          "command": "dev-tools.openSheetBeside",
+          "when": "false"
+        },
+        {
+          "command": "dev-tools.refreshEnvironment",
+          "when": "false"
+        },
+        {
+          "command": "dev-tools.env.useContext",
+          "when": "false"
+        },
+        {
+          "command": "dev-tools.env.dockerStart",
+          "when": "false"
+        },
+        {
+          "command": "dev-tools.env.dockerStop",
+          "when": "false"
+        },
+        {
+          "command": "dev-tools.env.dockerRestart",
+          "when": "false"
+        },
+        {
+          "command": "dev-tools.env.dockerLogs",
+          "when": "false"
+        },
+        {
+          "command": "dev-tools.env.helmValues",
+          "when": "false"
+        },
+        {
+          "command": "dev-tools.env.helmManifest",
+          "when": "false"
+        },
+        {
+          "command": "dev-tools.env.helmUninstall",
           "when": "false"
         }
       ],
@@ -241,18 +432,43 @@
           "command": "dev-tools.refreshTools",
           "when": "view == dev-tools.toolsView",
           "group": "navigation@4"
+        },
+        {
+          "command": "dev-tools.switchKubeContext",
+          "when": "view == dev-tools.environmentView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "dev-tools.showOutput",
+          "when": "view == dev-tools.environmentView",
+          "group": "navigation@2"
+        },
+        {
+          "command": "dev-tools.refreshEnvironment",
+          "when": "view == dev-tools.environmentView",
+          "group": "navigation@3"
         }
       ],
       "view/item/context": [
         {
+          "command": "dev-tools.openToolBeside",
+          "when": "(view == dev-tools.toolsView || view == dev-tools.favoritesView) && (viewItem == tool || viewItem == tool-fav)",
+          "group": "inline@1"
+        },
+        {
+          "command": "dev-tools.openSheetBeside",
+          "when": "(view == dev-tools.sheetsView || view == dev-tools.favoritesView) && (viewItem == sheet || viewItem == sheet-fav)",
+          "group": "inline@1"
+        },
+        {
           "command": "dev-tools.favoriteItem",
           "when": "(view == dev-tools.sheetsView || view == dev-tools.toolsView) && (viewItem == sheet || viewItem == tool)",
-          "group": "inline"
+          "group": "inline@2"
         },
         {
           "command": "dev-tools.unfavoriteItem",
           "when": "(view == dev-tools.sheetsView || view == dev-tools.toolsView || view == dev-tools.favoritesView) && (viewItem == sheet-fav || viewItem == tool-fav)",
-          "group": "inline"
+          "group": "inline@2"
         },
         {
           "command": "dev-tools.favoriteItem",
@@ -263,6 +479,76 @@
           "command": "dev-tools.unfavoriteItem",
           "when": "(view == dev-tools.sheetsView || view == dev-tools.toolsView || view == dev-tools.favoritesView) && (viewItem == sheet-fav || viewItem == tool-fav)",
           "group": "1_favorites"
+        },
+        {
+          "command": "dev-tools.env.useContext",
+          "when": "view == dev-tools.environmentView && viewItem =~ /^kubeContext(?!-active)/",
+          "group": "inline@1"
+        },
+        {
+          "command": "dev-tools.env.zarfInit",
+          "when": "view == dev-tools.environmentView && viewItem =~ /^kubeContext/ && !(viewItem =~ /-zarf/)",
+          "group": "inline@2"
+        },
+        {
+          "command": "dev-tools.env.installPeriscope",
+          "when": "view == dev-tools.environmentView && viewItem =~ /^kubeContext/",
+          "group": "inline@3"
+        },
+        {
+          "command": "dev-tools.env.deleteKindCluster",
+          "when": "view == dev-tools.environmentView && viewItem =~ /^kubeContext/ && viewItem =~ /-kind/",
+          "group": "inline@4"
+        },
+        {
+          "command": "dev-tools.env.zarfInit",
+          "when": "view == dev-tools.environmentView && viewItem =~ /^kubeContext/ && !(viewItem =~ /-zarf/)",
+          "group": "1_actions@1"
+        },
+        {
+          "command": "dev-tools.env.installPeriscope",
+          "when": "view == dev-tools.environmentView && viewItem =~ /^kubeContext/",
+          "group": "1_actions@2"
+        },
+        {
+          "command": "dev-tools.env.deleteKindCluster",
+          "when": "view == dev-tools.environmentView && viewItem =~ /^kubeContext/ && viewItem =~ /-kind/",
+          "group": "2_danger@1"
+        },
+        {
+          "command": "dev-tools.env.dockerStart",
+          "when": "view == dev-tools.environmentView && viewItem == dockerContainer-stopped",
+          "group": "inline@1"
+        },
+        {
+          "command": "dev-tools.env.dockerStop",
+          "when": "view == dev-tools.environmentView && viewItem == dockerContainer-running",
+          "group": "inline@1"
+        },
+        {
+          "command": "dev-tools.env.dockerRestart",
+          "when": "view == dev-tools.environmentView && viewItem == dockerContainer-running",
+          "group": "inline@2"
+        },
+        {
+          "command": "dev-tools.env.dockerLogs",
+          "when": "view == dev-tools.environmentView && (viewItem == dockerContainer-running || viewItem == dockerContainer-stopped)",
+          "group": "inline@3"
+        },
+        {
+          "command": "dev-tools.env.helmValues",
+          "when": "view == dev-tools.environmentView && viewItem == helmRelease",
+          "group": "inline@1"
+        },
+        {
+          "command": "dev-tools.env.helmManifest",
+          "when": "view == dev-tools.environmentView && viewItem == helmRelease",
+          "group": "inline@2"
+        },
+        {
+          "command": "dev-tools.env.helmUninstall",
+          "when": "view == dev-tools.environmentView && viewItem == helmRelease",
+          "group": "2_danger"
         }
       ],
       "editor/context": [
@@ -317,12 +603,16 @@
           "group": "5_insert"
         },
         {
+          "command": "dev-tools.sendSelectionToTool",
+          "group": "6_open@1"
+        },
+        {
           "command": "dev-tools.openToolbox",
-          "group": "6_open"
+          "group": "6_open@2"
         },
         {
           "command": "dev-tools.openSheet",
-          "group": "6_open"
+          "group": "6_open@3"
         }
       ]
     }

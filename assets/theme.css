@@ -1,43 +1,54 @@
 /* dev-tools shared theme: dark by default, light via [data-theme=light] (see theme.js) */
 :root{
   color-scheme:dark;
-  --bg:#0d1117; --surface:#151b23; --surface2:#1c232d; --ink:#e6edf3; --muted:#8b98a7; --line:#2b3440;
-  --accent:#58a6ff; --accent-soft:#12263f; --green:#3fb950; --warn:#e3b341; --bad:#f85149; --code:#0a0e13;
-  --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --bg:#0b0f14; --surface:#121821; --surface2:#18212d; --ink:#e6edf3; --muted:#8b98a8; --line:#263140; --line-strong:#344356;
+  --accent:#58a6ff; --accent-hover:#79b8ff; --accent-soft:rgba(88,166,255,.14); --focus-ring:rgba(88,166,255,.32);
+  --green:#3fb950; --warn:#e3b341; --bad:#f85149; --code:#090d12;
+  --ok-bg:rgba(63,185,80,.12); --warn-bg:rgba(227,179,65,.13); --bad-bg:rgba(248,81,73,.13); --info-bg:rgba(88,166,255,.12);
+  --shadow-sm:0 1px 2px rgba(0,0,0,.28); --shadow-md:0 8px 24px rgba(0,0,0,.38);
+  --r-sm:6px; --r-md:8px; --r-lg:12px;
+  --font:system-ui,-apple-system,"Segoe UI",Inter,Roboto,sans-serif;
   --mono:ui-monospace,"Cascadia Code","JetBrains Mono",Consolas,Menlo,monospace;
 }
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;padding:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font)}
-a{color:var(--accent)}
+html{scroll-behavior:smooth;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+body{margin:0;padding:0;background:var(--bg);color:var(--ink);font:14px/1.55 var(--font);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--line);border-radius:99px;border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:var(--line-strong);border:2px solid transparent;background-clip:content-box}
+a{color:var(--accent);transition:color .14s ease}
+a:hover{color:var(--accent-hover)}
 code,kbd{font-family:var(--mono)}
-::selection{background:#1f4a7a}
+::selection{background:rgba(88,166,255,.28)}
 button,input,select,textarea{font:inherit;color:inherit}
+button:disabled,input:disabled,select:disabled,textarea:disabled{opacity:.48;cursor:not-allowed}
 input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
 /* Collapsible groups (landing page + toolbox sidebar) */
-details.grp>summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:8px;user-select:none}
+details.grp>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;user-select:none;transition:background .14s ease,color .14s ease}
 details.grp>summary::-webkit-details-marker{display:none}
-details.grp>summary::before{content:"";flex:none;width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .12s;position:relative;top:-1px;margin-right:2px}
-details.grp[open]>summary::before{transform:rotate(45deg)}
+details.grp>summary::before{content:"";flex:none;width:6px;height:6px;border-right:1.75px solid var(--muted);border-bottom:1.75px solid var(--muted);transform:rotate(-45deg);transition:transform .14s ease,border-color .14s ease;position:relative;top:-1px;margin-right:2px}
+details.grp[open]>summary::before{transform:rotate(45deg);top:-2px}
 details.grp>summary:hover{color:var(--accent)}
-details.grp>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
-details.grp>summary .n{margin-left:auto;font:11px var(--mono);color:var(--muted)}
-.mini-links{display:flex;gap:10px;font:11px var(--mono);margin:0 6px 4px}
-.mini-links button{all:unset;cursor:pointer;color:var(--muted)}
+details.grp>summary:hover::before{border-color:var(--accent)}
+details.grp>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--r-sm)}
+details.grp>summary .n{margin-left:auto;font:600 10.5px var(--mono);color:var(--muted);background:var(--surface2);border:1px solid var(--line);border-radius:99px;padding:1px 7px;line-height:1.4}
+.mini-links{display:flex;gap:10px;font:11px var(--mono);margin:0 6px 8px}
+.mini-links button{all:unset;cursor:pointer;color:var(--muted);transition:color .14s ease}
 .mini-links button:hover{color:var(--accent)}
 
 /* favorite stars */
-.star{all:unset;cursor:pointer;color:var(--muted);opacity:.5;font-size:15px;line-height:1;padding:3px 5px;border-radius:5px}
+.star{all:unset;cursor:pointer;color:var(--muted);opacity:.48;font-size:15px;line-height:1;padding:3px 5px;border-radius:5px;transition:opacity .14s ease,color .14s ease,transform .14s ease}
 .star::before{content:"\2606"}
 .star.on::before{content:"\2605"}
-.star:hover,.star:focus-visible{opacity:1;color:#e3b341}
+.star:hover,.star:focus-visible{opacity:1;color:#e3b341;transform:scale(1.1)}
 .star:focus-visible{outline:2px solid var(--accent)}
 .star.on{opacity:1;color:#e3b341}
 
 /* Dev-tools vector icons */
-.icon{width:16px;height:16px;display:inline-block;vertical-align:-2.5px;flex:none;stroke-width:2;color:inherit}
+.icon{width:16px;height:16px;display:inline-block;vertical-align:-2.5px;flex:none;stroke-width:1.9;color:inherit}
 .icon-go{color:#00add8}
 .icon-nats{color:#27aae1}
 .icon-zarf{color:#00e5a3}
@@ -46,21 +57,25 @@ details.grp>summary .n{margin-left:auto;font:11px var(--mono);color:var(--muted)
 .icon-git{color:#f05032}
 .icon-jwt{color:#e3b341}
 .icon-uci{color:#58a6ff}
-.card .icon{width:20px;height:20px;margin-right:7px;vertical-align:-3.5px}
-.trow .icon{width:14px;height:14px;margin-right:6px;vertical-align:-2px;opacity:.75}
+.card .icon{width:18px;height:18px;margin-right:7px;vertical-align:-3px}
+.trow .icon{width:14px;height:14px;margin-right:7px;vertical-align:-2px;opacity:.75;transition:opacity .14s ease}
 .trow:hover .icon,.trow a.t.on .icon{opacity:1}
-h1 .icon{width:28px;height:28px;margin-right:10px;vertical-align:-4px}
+h1 .icon{width:24px;height:24px;margin-right:10px;vertical-align:-4px}
 
 
 /* Light theme. theme.js sets data-theme on <html>; hard-coded dark tints elsewhere are overridden here. */
 :root[data-theme=light]{
   color-scheme:light;
-  --bg:#f6f8fa; --surface:#ffffff; --surface2:#eef1f5; --ink:#1f2328; --muted:#59636e; --line:#d0d7de;
-  --accent:#0969da; --accent-soft:#ddf4ff; --green:#1a7f37; --warn:#9a6700; --bad:#cf222e; --code:#f0f3f6;
+  --bg:#f6f8fa; --surface:#ffffff; --surface2:#eef2f6; --ink:#1f2328; --muted:#57606a; --line:#d0d7de; --line-strong:#afb8c1;
+  --accent:#0969da; --accent-hover:#0550ae; --accent-soft:rgba(9,105,218,.10); --focus-ring:rgba(9,105,218,.24);
+  --green:#1a7f37; --warn:#9a6700; --bad:#cf222e; --code:#f2f5f8;
+  --ok-bg:rgba(26,127,55,.10); --warn-bg:rgba(154,103,0,.11); --bad-bg:rgba(207,34,46,.10); --info-bg:rgba(9,105,218,.10);
+  --shadow-sm:0 1px 2px rgba(31,35,40,.06); --shadow-md:0 8px 24px rgba(31,35,40,.12);
 }
 :root[data-theme=light] ::selection{background:#b6d7ff}
 :root[data-theme=light] .row pre,:root[data-theme=light] td:first-child{color:#0a3069}
-:root[data-theme=light] .btn.primary:hover{color:#fff}
+:root[data-theme=light] .btn.primary{color:#ffffff}
+:root[data-theme=light] .btn.primary:hover{color:#ffffff}
 :root[data-theme=light] mark.m{background:#dafbe1;color:#116329}
 :root[data-theme=light] mark.m.alt{background:#fff8c5;color:#7d4e00}
 :root[data-theme=light] .diff .add,:root[data-theme=light] .split-cell.add{background:#dafbe1;color:#116329}
@@ -82,7 +97,7 @@ h1 .icon{width:28px;height:28px;margin-right:10px;vertical-align:-4px}
   body{background:#fff;color:#000}
   .side,.mobile-bar,.topnav,.bar,.star,.cp,.btn,.mini,.mini-links,#dt-palette,#dt-toast,.dt-tools{display:none!important}
   .shell{display:block}.main{padding:0;max-width:none}
-  .grid{columns:2 300px}.card{break-inside:avoid;border-color:#bbb}
+  .grid{columns:2 300px}.card{break-inside:avoid;border-color:#bbb;box-shadow:none}
   .row pre,td:first-child{color:#000}
 }
 
