@@ -433,10 +433,19 @@ test("EnvironmentTreeProvider lists live Docker containers, kubectl contexts, an
         ],
       }),
     },
+    portForwardManager: {
+      listPods: async () => ({
+        ok: true,
+        pods: [{ name: "api-0", namespace: "default", phase: "Running", ready: "1/1", restarts: 0, ports: [8080] }],
+      }),
+      listSessions: () => [
+        { id: "pf-1", context: "kind-dev", namespace: "default", resource: "svc/api", localPort: 8080, remotePort: 8080 },
+      ],
+    },
   });
 
   const sections = await provider.getChildren();
-  assert.deepEqual(sections.map(s => s.sectionId), ["docker", "kube", "helm"]);
+  assert.deepEqual(sections.map(s => s.sectionId), ["docker", "kube", "pods", "portforwards", "helm"]);
 
   const containers = await provider.getChildren(sections[0]);
   assert.equal(containers[0].label, "nats", "running containers sorted first");
@@ -454,7 +463,14 @@ test("EnvironmentTreeProvider lists live Docker containers, kubectl contexts, an
   assert.equal(contexts[1].zarfInitialized, false);
   assert.match(contexts[1].tooltip, /Periscope quick-install method: Helm/);
 
-  const releases = await provider.getChildren(sections[2]);
+  const pods = await provider.getChildren(sections[2]);
+  assert.equal(pods[0].label, "api-0");
+  assert.equal(pods[0].contextValue, "kubePod");
+
+  const pfs = await provider.getChildren(sections[3]);
+  assert.equal(pfs[0].contextValue, "portForwardSession");
+
+  const releases = await provider.getChildren(sections[4]);
   assert.equal(releases[0].label, "periscope");
   assert.equal(releases[0].contextValue, "helmRelease");
 });

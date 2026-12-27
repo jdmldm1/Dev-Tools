@@ -247,7 +247,16 @@
       $("#tocal").onclick = () => handoff("cal", "json");
 
       sp.start();
-      if (model) { $("#bw").hidden = false; $("#nomodel").hidden = true; $("#msglist").innerHTML = [...model.elements.keys()].sort().map(k => `<option value="${esc(k)}">`).join(""); }
+      if (model) {
+        $("#bw").hidden = false;
+        $("#nomodel").hidden = true;
+        $("#msglist").innerHTML = [...model.elements.keys()].sort().map(k => `<option value="${esc(k)}">`).join("");
+        if (lib.handoff && lib.handoff.name && model.elements.has(lib.handoff.name)) {
+          $("#msg").value = lib.handoff.name;
+          lib.handoff = null;
+          buildForm();
+        }
+      }
     },
   });
 })();

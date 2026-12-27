@@ -82,7 +82,12 @@
         "dev-tools.enableHoverDecoders": {
           "type": "boolean",
           "default": true,
-          "description": "Show inline decoded previews when hovering Unix timestamps, JWT tokens, and 5-field cron expressions."
+          "description": "Show inline decoded previews when hovering JWT tokens, Unix timestamps, UUID v7, ULID, CIDR blocks, 5-field cron expressions, Base64, and hex strings."
+        },
+        "dev-tools.enableSecretCodeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show inline Base64 preview and decode/encode CodeLens actions on Kubernetes Secret YAML data entries."
         },
         "dev-tools.showStatusBar": {
           "type": "boolean",
@@ -327,6 +332,40 @@
         "command": "dev-tools.env.helmUninstall",
         "title": "Uninstall Release",
         "icon": "$(trash)"
+      },
+      {
+        "command": "dev-tools.env.podLogs",
+        "title": "Show Pod Logs",
+        "icon": "$(output)"
+      },
+      {
+        "command": "dev-tools.env.podShell",
+        "title": "Open Pod Shell",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "dev-tools.env.startPortForward",
+        "title": "Start Port Forward...",
+        "category": "Dev Tools",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "dev-tools.env.stopPortForward",
+        "title": "Stop Port Forward",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "dev-tools.env.openPortForwardBrowser",
+        "title": "Open in Browser",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "dev-tools.k8s.previewSecretValue",
+        "title": "Preview Secret Value"
+      },
+      {
+        "command": "dev-tools.k8s.toggleSecretValue",
+        "title": "Toggle Secret Base64 Value"
       }
     ],
     "submenus": [
@@ -549,6 +588,31 @@
           "command": "dev-tools.env.helmUninstall",
           "when": "view == dev-tools.environmentView && viewItem == helmRelease",
           "group": "2_danger"
+        },
+        {
+          "command": "dev-tools.env.podLogs",
+          "when": "view == dev-tools.environmentView && viewItem == kubePod",
+          "group": "inline@1"
+        },
+        {
+          "command": "dev-tools.env.podShell",
+          "when": "view == dev-tools.environmentView && viewItem == kubePod",
+          "group": "inline@2"
+        },
+        {
+          "command": "dev-tools.env.startPortForward",
+          "when": "view == dev-tools.environmentView && (viewItem == kubePod || viewItem == envSection-portforwards)",
+          "group": "inline@3"
+        },
+        {
+          "command": "dev-tools.env.openPortForwardBrowser",
+          "when": "view == dev-tools.environmentView && viewItem == portForwardSession",
+          "group": "inline@1"
+        },
+        {
+          "command": "dev-tools.env.stopPortForward",
+          "when": "view == dev-tools.environmentView && viewItem == portForwardSession",
+          "group": "inline@2"
         }
       ],
       "editor/context": [

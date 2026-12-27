@@ -4,7 +4,9 @@ const { loadCatalog } = require("./catalog-loader");
 const { WebviewManager } = require("./webview-manager");
 const { FavoritesStore, GroupStateStore, SheetsTreeProvider, ToolsTreeProvider, FavoritesTreeProvider } = require("./tree-providers");
 const { EnvironmentTreeProvider } = require("./env-tree-provider");
+const { PortForwardManager } = require("./port-forward-manager");
 const { createDevToolsHoverProvider } = require("./hover-provider");
+const { createK8sSecretCodeLensProvider } = require("./k8s-secret-codelens");
 const editorCommands = require("./editor-commands");
 
 function extractId(arg, kind) {
@@ -65,12 +67,17 @@ function activate(context) {
   activeWebviewManager = webviewManager;
   context.subscriptions.push({ dispose: () => webviewManager.dispose() });
 
+  const portForwardManager = new PortForwardManager(outputChannel);
+  context.subscriptions.push(portForwardManager);
+
   envProvider = new EnvironmentTreeProvider(vscode, {
     clusterManager: webviewManager.clusterManager,
     helmManager: webviewManager.helmManager,
     zarfManager: webviewManager.zarfManager,
     servicesManager: webviewManager.servicesManager,
+    portForwardManager,
   });
+  context.subscriptions.push(portForwardManager.onDidChange(() => envProvider.refresh()));
 
   const sheetsView = vscode.window.createTreeView("dev-tools.sheetsView", { treeDataProvider: sheetsProvider });
   const toolsView = vscode.window.createTreeView("dev-tools.toolsView", { treeDataProvider: toolsProvider });
@@ -91,10 +98,20 @@ function activate(context) {
   wireGroupState(toolsView);
   context.subscriptions.push(sheetsView, toolsView, favoritesView, environmentView);
 
-  // Native Hover Decoders (JWT, Unix Timestamps, Cron Expressions)
+  // Native Hover Decoders (JWT, Unix Timestamps, UUID v7, ULID, CIDR, Cron, Base64, Hex)
   context.subscriptions.push(
     vscode.languages.registerHoverProvider({ scheme: "*" }, createDevToolsHoverProvider(vscode))
   );
+
+  // Kubernetes Secret YAML CodeLens (Base64 preview & in-place decode/encode)
+  if (vscode.languages && typeof vscode.languages.registerCodeLensProvider === "function") {
+    context.subscriptions.push(
+      vscode.languages.registerCodeLensProvider(
+        [{ language: "yaml" }, { pattern: "**/*.{yml,yaml}" }],
+        createK8sSecretCodeLensProvider(vscode)
+      )
+    );
+  }
 
   // Native Status Bar Items
   const launcherStatusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 95);
@@ -676,6 +693,142 @@ function activate(context) {
       } catch (err) {
         vscode.window.showErrorMessage(`Dev Tools: Helm uninstall failed - ${err.message}`);
       }
+    }),
+    vscode.commands.registerCommand("dev-tools.env.podLogs", async (item) => {
+      if (!item || !item.pod) return;
+      const { name, namespace } = item.pod;
+      const res = await portForwardManager.getPodLogs(item.kubeContext || "", namespace, name, 250);
+      if (!res.ok) {
+        vscode.window.showErrorMessage(`Dev Tools: Failed to read logs for ${name} - ${res.error}`);
+        return;
+      }
+      outputChannel.appendLine(`\n--- Pod logs: ${namespace}/${name} ---`);
+      outputChannel.appendLine(res.stdout || "(empty)");
+      outputChannel.show(true);
+    }),
+    vscode.commands.registerCommand("dev-tools.env.podShell", (item) => {
+      if (!item || !item.pod) return;
+      const { name, namespace } = item.pod;
+      const ctxFlag = item.kubeContext ? `--context ${item.kubeContext} ` : "";
+      const term = vscode.window.createTerminal(`Shell: ${name}`);
+      term.show();
+      term.sendText(`kubectl ${ctxFlag}-n ${namespace} exec -it ${name} -- /bin/sh`);
+    }),
+    vscode.commands.registerCommand("dev-tools.env.startPortForward", async (item) => {
+      try {
+        const ctxRes = await webviewManager.helmManager.listContexts();
+        const curCtx = (item && item.kubeContext) || ctxRes.currentContext || "";
+        let resource = "";
+        let namespace = "default";
+        let defaultRemotePort = "8080";
+
+        if (item && item.pod) {
+          resource = `pod/${item.pod.name}`;
+          namespace = item.pod.namespace || "default";
+          if (item.pod.ports && item.pod.ports.length) defaultRemotePort = String(item.pod.ports[0]);
+        } else {
+          const svcRes = await portForwardManager.listServices(curCtx);
+          const picks = [];
+          if (svcRes.ok && svcRes.services.length) {
+            for (const s of svcRes.services) {
+              for (const p of s.ports) {
+                picks.push({
+                  label: `svc/${s.name}`,
+                  description: `${s.namespace} · port ${p.port}`,
+                  namespace: s.namespace,
+                  remotePort: String(p.port),
+                });
+              }
+            }
+          }
+          if (picks.length) {
+            const chosen = await vscode.window.showQuickPick(picks, {
+              placeHolder: "Select a Kubernetes Service to port-forward",
+            });
+            if (!chosen) return;
+            resource = chosen.label;
+            namespace = chosen.namespace;
+            defaultRemotePort = chosen.remotePort;
+          } else {
+            resource = await vscode.window.showInputBox({
+              prompt: "Target resource (e.g. svc/my-service or pod/my-pod)",
+              placeHolder: "svc/my-service",
+            }) || "";
+            if (!resource) return;
+            namespace = await vscode.window.showInputBox({
+              prompt: "Namespace",
+              value: "default",
+            }) || "default";
+          }
+        }
+
+        const remotePort = await vscode.window.showInputBox({
+          prompt: `Remote port on ${resource}`,
+          value: defaultRemotePort,
+        });
+        if (!remotePort) return;
+
+        const localPort = await vscode.window.showInputBox({
+          prompt: `Local port for ${resource}:${remotePort}`,
+          value: remotePort,
+        });
+        if (!localPort) return;
+
+        const session = portForwardManager.startPortForward({
+          context: curCtx,
+          namespace,
+          resource,
+          localPort: Number(localPort),
+          remotePort: Number(remotePort),
+        });
+        vscode.window.showInformationMessage(
+          `Dev Tools: Port forward active — localhost:${session.localPort} → ${session.namespace}/${session.resource}:${session.remotePort}`
+        );
+      } catch (err) {
+        vscode.window.showErrorMessage(`Dev Tools: Port forward failed - ${err.message}`);
+      }
+    }),
+    vscode.commands.registerCommand("dev-tools.env.stopPortForward", (item) => {
+      if (!item || !item.session) return;
+      portForwardManager.stopPortForward(item.session.id);
+      vscode.window.setStatusBarMessage(`Dev Tools: Stopped port forward on :${item.session.localPort}`, 2500);
+    }),
+    vscode.commands.registerCommand("dev-tools.env.openPortForwardBrowser", (item) => {
+      if (!item || !item.session) return;
+      vscode.env.openExternal(vscode.Uri.parse(`http://localhost:${item.session.localPort}`));
+    })
+  );
+
+  // Kubernetes Secret CodeLens Commands
+  context.subscriptions.push(
+    vscode.commands.registerCommand("dev-tools.k8s.previewSecretValue", async (arg) => {
+      if (!arg) return;
+      const text = arg.ok ? arg.decoded : `(cannot decode: ${arg.decoded || "invalid Base64"})`;
+      const action = await vscode.window.showInformationMessage(
+        `Secret "${arg.key}": ${text}`,
+        ...(arg.ok ? ["Copy Decoded Value"] : [])
+      );
+      if (action === "Copy Decoded Value" && arg.ok) {
+        await vscode.env.clipboard.writeText(arg.decoded);
+        vscode.window.setStatusBarMessage(`Dev Tools: Copied "${arg.key}" value`, 2000);
+      }
+    }),
+    vscode.commands.registerCommand("dev-tools.k8s.toggleSecretValue", async (arg) => {
+      if (!arg || !arg.uri) return;
+      const editor = vscode.window.visibleTextEditors.find(e => e.document.uri.toString() === arg.uri)
+        || vscode.window.activeTextEditor;
+      if (!editor) return;
+      const clean = String(arg.rawValue || "").trim().replace(/^["']|["']$/g, "");
+      const replacement = arg.toPlaintext
+        ? JSON.stringify(Buffer.from(clean, "base64").toString("utf8"))
+        : Buffer.from(clean, "utf8").toString("base64");
+      const range = new vscode.Range(
+        new vscode.Position(arg.line, arg.start),
+        new vscode.Position(arg.line, arg.end)
+      );
+      await editor.edit(editBuilder => {
+        editBuilder.replace(range, replacement);
+      });
     })
   );
 

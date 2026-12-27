@@ -22,7 +22,7 @@
         <div class="status" id="dst"></div>
         <div id="out" hidden>
           <div class="tiles" id="tiles"></div>
-          <div class="opts"><span class="chip-row" id="sevs"></span><label><input type="checkbox" id="docs"> include documentation changes</label><input type="search" id="q" class="mono" placeholder="filter by name or change text" style="width:260px"><button class="btn" id="exmd" type="button">Markdown</button><button class="btn" id="excsv" type="button">CSV</button></div>
+          <div class="opts"><span class="chip-row" id="sevs"></span><label><input type="checkbox" id="docs"> include documentation changes</label><input type="search" id="q" class="mono" placeholder="filter by name or change text" style="width:260px"><button class="btn" id="exmd" type="button">Markdown</button><button class="btn" id="exmig" type="button">Migration Checklist</button><button class="btn" id="excsv" type="button">CSV</button></div>
           <div class="tabs"><button class="tab on" data-t="messages" type="button">Messages</button><button class="tab" data-t="types" type="button">Types</button><button class="tab" data-t="roots" type="button">Root causes</button></div>
           <div class="hint" id="thint" style="margin-bottom:6px"></div>
           <div class="tscroll" style="max-height:62vh"><div id="list"></div></div>
@@ -119,6 +119,7 @@
       $("#q").addEventListener("input", DT.debounce(() => { S.q = $("#q").value; S.shown = MAX_ROWS; drawList(); }, 150));
       $("#list").onclick = e => { const a = e.target.closest("a[data-type]"); if (a) { S.tab = "types"; S.q = a.dataset.type; $("#q").value = a.dataset.type; S.open.add("types:" + a.dataset.type); S.shown = MAX_ROWS; render(); } };
       $("#exmd").onclick = () => { if (S.diff) DT.download("schema-diff.md", lib.schemaDiffMarkdown(S.diff, { labelA: labelA(), labelB: labelB(), min: S.sev.has("additive") ? "additive" : S.sev.has("review") ? "review" : "breaking" }), "text/markdown"); };
+      $("#exmig").onclick = () => { if (S.diff) DT.download("migration-checklist.md", lib.schemaDiffMigrationReport(S.diff, { labelA: labelA(), labelB: labelB() }), "text/markdown"); };
       $("#excsv").onclick = () => { if (S.diff) DT.download("schema-diff.csv", lib.schemaDiffCsv(S.diff), "text/csv"); };
     },
   });

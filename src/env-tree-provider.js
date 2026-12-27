@@ -108,13 +108,53 @@ class HelmReleaseItem {
   }
 }
 
+class KubePodItem {
+  constructor(vscode, pod, kubeContext = "") {
+    this.pod = pod;
+    this.kubeContext = kubeContext;
+    this.label = pod.name;
+    this.description = `${pod.namespace} · ${pod.phase} (${pod.ready})${pod.restarts ? ` · ${pod.restarts} restarts` : ""}`;
+    this.tooltip = `Pod: ${pod.name}\nNamespace: ${pod.namespace}\nPhase: ${pod.phase}\nReady: ${pod.ready}\nRestarts: ${pod.restarts}`;
+    this.collapsibleState = vscode.TreeItemCollapsibleState.None;
+    this.contextValue = "kubePod";
+    const isRunning = pod.phase === "Running" || pod.phase === "Succeeded";
+    this.iconPath = new vscode.ThemeIcon(
+      isRunning ? "circle-filled" : "warning",
+      vscode.ThemeColor
+        ? new vscode.ThemeColor(isRunning ? "charts.green" : "charts.yellow")
+        : undefined
+    );
+    this.command = {
+      command: "dev-tools.env.podLogs",
+      title: "View Pod Logs",
+      arguments: [this],
+    };
+  }
+}
+
+class PortForwardItem {
+  constructor(vscode, session) {
+    this.session = session;
+    this.label = `${session.resource} (${session.localPort} → ${session.remotePort})`;
+    this.description = `${session.namespace} · localhost:${session.localPort}`;
+    this.tooltip = `Port Forward: ${session.resource}\nNamespace: ${session.namespace}\nContext: ${session.context}\nLocal: http://localhost:${session.localPort}\nRemote Port: ${session.remotePort}`;
+    this.collapsibleState = vscode.TreeItemCollapsibleState.None;
+    this.contextValue = "portForwardSession";
+    this.iconPath = new vscode.ThemeIcon(
+      "plug",
+      vscode.ThemeColor ? new vscode.ThemeColor("charts.green") : undefined
+    );
+  }
+}
+
 class EnvironmentTreeProvider {
-  constructor(vscode, { clusterManager, helmManager, zarfManager, servicesManager }) {
+  constructor(vscode, { clusterManager, helmManager, zarfManager, servicesManager, portForwardManager = null }) {
     this.vscode = vscode;
     this.clusterManager = clusterManager;
     this.helmManager = helmManager;
     this.zarfManager = zarfManager;
     this.servicesManager = servicesManager;
+    this.portForwardManager = portForwardManager;
     this._onDidChangeTreeData = new vscode.EventEmitter();
     this.onDidChangeTreeData = this._onDidChangeTreeData.event;
   }
@@ -129,9 +169,12 @@ class EnvironmentTreeProvider {
 
   async getChildren(element) {
     if (!element) {
+      const pfCount = this.portForwardManager ? this.portForwardManager.listSessions().length : 0;
       return [
         new EnvSectionItem(this.vscode, "docker", "Docker Containers", "vm", "live"),
         new EnvSectionItem(this.vscode, "kube", "Kubernetes Contexts", "server-environment", "kubectl"),
+        new EnvSectionItem(this.vscode, "pods", "Pods & Workloads", "layers", "active ctx"),
+        new EnvSectionItem(this.vscode, "portforwards", "Port Forwards", "plug", pfCount ? `${pfCount} active` : "none"),
         new EnvSectionItem(this.vscode, "helm", "Helm Releases", "package", "active ctx"),
       ];
     }
@@ -201,6 +244,46 @@ class EnvironmentTreeProvider {
       }
     }
 
+    if (element.sectionId === "pods") {
+      if (!this.portForwardManager) {
+        return [new EnvInfoItem(this.vscode, "Pods unavailable", "Manager not initialized", "warning")];
+      }
+      try {
+        const ctxRes = await this.helmManager.listContexts();
+        const curCtx = ctxRes.currentContext || "";
+        const podsRes = await this.portForwardManager.listPods(curCtx);
+        if (!podsRes.ok) {
+          return [new EnvInfoItem(this.vscode, "Unable to list pods", podsRes.error || "kubectl error", "warning")];
+        }
+        if (!podsRes.pods.length) {
+          return [new EnvInfoItem(this.vscode, "No pods found", curCtx || "default context", "info")];
+        }
+        const sorted = [...podsRes.pods].sort((a, b) => a.namespace.localeCompare(b.namespace) || a.name.localeCompare(b.name));
+        return sorted.map(p => new KubePodItem(this.vscode, p, curCtx));
+      } catch (err) {
+        return [new EnvInfoItem(this.vscode, "Failed to list pods", err.message, "error")];
+      }
+    }
+
+    if (element.sectionId === "portforwards") {
+      if (!this.portForwardManager) {
+        return [new EnvInfoItem(this.vscode, "Port forwarding unavailable", "Manager not initialized", "warning")];
+      }
+      const sessions = this.portForwardManager.listSessions();
+      if (!sessions.length) {
+        return [
+          new EnvInfoItem(
+            this.vscode,
+            "No active port forwards",
+            "Click to start one",
+            "add",
+            { command: "dev-tools.env.startPortForward", title: "Start Port Forward" }
+          ),
+        ];
+      }
+      return sessions.map(s => new PortForwardItem(this.vscode, s));
+    }
+
     if (element.sectionId === "helm") {
       try {
         const ctxRes = await this.helmManager.listContexts();
@@ -244,5 +327,7 @@ module.exports = {
   EnvInfoItem,
   DockerContainerItem,
   KubeContextItem,
+  KubePodItem,
+  PortForwardItem,
   HelmReleaseItem,
 };

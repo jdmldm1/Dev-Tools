@@ -73,11 +73,33 @@
       const dots = rows.map((r, i) => `<circle cx="${X(r.t).toFixed(1)}" cy="${20 + lanes.indexOf(r.name) * 24}" r="5" fill="${COLORS[lanes.indexOf(r.name) % 8]}" class="ring"><title>${esc(`${r.name} at +${dur(r.t - t0)}${r.states.length ? ": " + r.states.map(s => s.value).join(", ") : ""}`)}</title></circle>`).join("");
       const line = rows.map((r, i) => (i ? "L" : "M") + X(r.t).toFixed(1) + " " + (20 + lanes.indexOf(r.name) * 24)).join("");
       const flow = []; for (const r of rows) for (const s of r.states.slice(0, 1)) if (!flow.length || flow[flow.length - 1] !== s.value) flow.push(s.value);
-      box.innerHTML = `<div class="dhead"><h2 style="font-size:16px">${esc(selectedTx)}</h2><button class="mini" data-copytext="${esc(selectedTx)}" type="button">copy</button></div>
+      box.innerHTML = `<div class="dhead"><h2 style="font-size:16px">${esc(selectedTx)}</h2><button class="mini" data-copytext="${esc(selectedTx)}" type="button">copy</button><button class="mini" id="tx-mmd-copy" type="button">Copy Mermaid</button><button class="mini" id="tx-mmd-dl" type="button">Download .mmd</button></div>
         <div class="meta"><span>${rows.length} messages</span><span>over ${dur(span)}</span><span>${lanes.length} message type${lanes.length === 1 ? "" : "s"}</span></div>
         ${flow.length > 1 ? `<div class="hint" style="margin-bottom:6px">State flow: ${flow.map(esc).join(" → ")}</div>` : ""}
         <div class="chart" style="margin:6px 0"><svg class="ch" viewBox="0 0 ${W} ${H}" width="100%"><g>${lanes.map((n, i) => `<text x="112" y="${24 + i * 24}" text-anchor="end">${esc(n.length > 18 ? n.slice(0, 17) + "…" : n)}</text><line class="grid" x1="120" x2="${W - 30}" y1="${20 + i * 24}" y2="${20 + i * 24}"/>`).join("")}<path d="${line}" fill="none" stroke="#5d6b7c" stroke-width="1.5"/>${dots}</g></svg></div>
         <div class="tscroll" style="max-height:44vh"><table class="kv"><thead><tr><th>Time</th><th>Δ</th><th>Message</th><th>System</th><th>Where the id is</th><th>States</th></tr></thead><tbody>${rows.map(r => `<tr data-rec="${r.rec ? r.rec.n : ""}" style="cursor:pointer" title="Click to inspect message"><td class="v">${clock(r.t)}</td><td>${r.delta ? "+" + dur(r.delta) : ""}</td><td class="v"><b>${esc(r.name || "?")}</b> ${r.valid === false ? badge("err", "invalid") : ""}<div class="hint">${esc(r.topic)}</div></td><td class="v" title="${esc(r.sys)}">${esc(short(r.sys))}</td><td class="v">${esc(r.paths.join(", "))}</td><td class="v">${r.states.map(s => esc(s.value)).join(", ")}</td></tr>`).join("")}</tbody></table></div>`;
+      const buildMermaid = () => {
+        const cleanId = s => String(s || "Bus").replace(/[^A-Za-z0-9_]/g, "_").slice(0, 24) || "System";
+        const lines = ["sequenceDiagram", `  %% Transaction: ${selectedTx}`];
+        const participants = new Set(["Bus"]);
+        for (const r of rows) {
+          const sys = short(r.sys) || "System";
+          participants.add(cleanId(sys));
+        }
+        for (const p of participants) lines.push(`  participant ${p}`);
+        for (const r of rows) {
+          const sys = cleanId(short(r.sys) || "System");
+          const stateStr = r.states.length ? ` [${r.states.map(s => s.value).join(", ")}]` : "";
+          const deltaStr = r.delta ? ` (+${dur(r.delta)})` : "";
+          const invalidStr = r.valid === false ? " [INVALID]" : "";
+          lines.push(`  ${sys}->>Bus: ${r.name || "?"}${stateStr}${deltaStr}${invalidStr}`);
+        }
+        return lines.join("\n") + "\n";
+      };
+      const mmdCopy = box.querySelector("#tx-mmd-copy");
+      if (mmdCopy) mmdCopy.onclick = () => DT.copy(buildMermaid(), mmdCopy);
+      const mmdDl = box.querySelector("#tx-mmd-dl");
+      if (mmdDl) mmdDl.onclick = () => DT.download(`tx-${short(selectedTx)}.mmd`, buildMermaid(), "text/plain");
       const tb = box.querySelector("tbody");
       if (tb) {
         tb.onclick = e => {

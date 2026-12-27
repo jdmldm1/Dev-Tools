@@ -342,7 +342,7 @@
         const box = el("div", "panel");
         const p = pretty(m.text.length > MAX_SHOW ? "" : m.text);
         box.innerHTML = DT.kv([["topic", m.topic], ["subscription", m.sid + (m.group ? " (group " + m.group + ")" : "")], ["message", m.message], ["size", `${m.size} characters`]])
-          + `<div class="btns"><button class="btn" data-a="copy" type="button">Copy JSON</button><button class="btn" data-a="pub" type="button">Edit as new message</button></div><div class="pl"></div>`;
+          + `<div class="btns"><button class="btn" data-a="copy" type="button">Copy JSON</button><button class="btn" data-a="pub" type="button">Edit as new message</button>${model ? '<button class="btn" data-a="mb" type="button">Open in Message Builder</button>' : ""}</div><div class="pl"></div>`;
         const pl = box.querySelector(".pl"), tabs = el("div", "tabs"), panes = {};
         const mk = (key, label, build) => { const b = el("button", "tab", label); b.type = "button"; b.dataset.k = key; tabs.append(b); panes[key] = { b, build, node: null }; };
         let conv = null, decoded = null;
@@ -364,6 +364,8 @@
         if (!model) box.insertBefore(el("div", "hint", "Load the schema above to decode this message: documentation, enumeration meanings, validation."), pl);
         box.querySelector('[data-a="copy"]').onclick = e => DT.copy(p === null ? m.text : p, e.target);
         box.querySelector('[data-a="pub"]').onclick = () => { $("#ptop").value = m.topic; $("#pmsg").value = m.message; $("#pdata").value = p === null ? m.text : p; showTab("pub"); };
+        const mb = box.querySelector('[data-a="mb"]');
+        if (mb) mb.onclick = () => { lib.handoff = { kind: "json", name: m.message || "", text: p === null ? m.text : p }; location.hash = "#msgbuilder"; };
         return box;
       }
 

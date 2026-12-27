@@ -522,9 +522,12 @@
         if (m.reply) rows.push(["reply-to", m.reply]);
         const d = m.payload.length && quickRoot(m.payload) ? decodeFor(m, true) : null;
         rows.push(["size", `${m.payload.length} bytes (${d ? (d.xml ? "xml" : "broken xml") : v.kind})`]);
+        if (d && d.validation) {
+          rows.push(["schema", d.validation.ok ? "valid" : `${d.validation.errors.length} error(s): ${d.validation.errors[0]?.message || ""}`]);
+        }
         if (m.status) rows.push(["status", `${m.status} ${m.description}`.trim()]);
         for (const [k, val] of m.headers || []) rows.push(["header: " + k, val]);
-        box.innerHTML = DT.kv(rows) + `<div class="btns"><button class="btn" data-a="copy" type="button">Copy payload</button>${m.reply && o.onReply ? '<button class="btn" data-a="reply" type="button">Reply to this</button>' : ""}${d && d.xml ? '<button class="btn" data-a="pub" type="button">Edit as new message</button>' : ""}</div><div class="pl"></div>`
+        box.innerHTML = DT.kv(rows) + `<div class="btns"><button class="btn" data-a="copy" type="button">Copy payload</button>${m.reply && o.onReply ? '<button class="btn" data-a="reply" type="button">Reply to this</button>' : ""}${d && d.xml ? '<button class="btn" data-a="pub" type="button">Edit as new message</button><button class="btn" data-a="mb" type="button">Open in Message Builder</button>' : ""}</div><div class="pl"></div>`
           + (m.payload.length > MAX_SHOW ? `<div class="hint">Showing the first ${MAX_SHOW.toLocaleString()} of ${m.payload.length.toLocaleString()} bytes.</div>` : "");
         const pl = box.querySelector(".pl");
         const raw = () => { const pre = el("pre", "out", v.kind === "empty" ? "(empty payload)" : v.text); return pre; };
@@ -543,6 +546,8 @@
         const rb = box.querySelector('[data-a="reply"]'); if (rb) rb.onclick = () => o.onReply(m);
         const pb = box.querySelector('[data-a="pub"]');
         if (pb) pb.onclick = () => { $("#psub").value = m.subject; $("#pdata").value = d.xml ? lib.xmlSerialize(d.tree) : TD.decode(m.payload); $("#pfmt").value = "text"; if (d.msgName) $("#pmsg").value = d.msgName; showTab("pub"); };
+        const mb = box.querySelector('[data-a="mb"]');
+        if (mb && d && d.xml) mb.onclick = () => { lib.handoff = { kind: "xml", name: d.msgName || "", text: lib.xmlSerialize(d.tree) }; location.hash = "#msgbuilder"; };
         return box;
       }
       const detailOpts = { onReply: m => { $("#psub").value = m.reply; showTab("pub"); $("#pdata").focus(); } };

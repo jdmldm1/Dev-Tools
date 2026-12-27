@@ -160,4 +160,56 @@
     for (const [scope, list] of [["message", d.messages], ["type", d.types]]) for (const x of list) for (const c of x.changes) rows.push([scope, x.name, x.status, c.severity, c.text]);
     return rows.map(r => r.map(csvCell).join(",")).join("\n") + "\n";
   };
+
+  /**
+   * Generate a structured Markdown migration checklist focused on breaking and review-level changes.
+   */
+  lib.schemaDiffMigrationReport = function (d, { labelA = "old", labelB = "new" } = {}) {
+    const breakingMsgs = d.messages.filter(m => m.severity === "breaking");
+    const reviewMsgs = d.messages.filter(m => m.severity === "review");
+    const breakingTypes = d.types.filter(t => t.severity === "breaking");
+
+    const lines = [
+      `# Migration Checklist: ${labelA} → ${labelB}`,
+      "",
+      `- **Breaking messages:** ${breakingMsgs.length}`,
+      `- **Messages to review:** ${reviewMsgs.length}`,
+      `- **Breaking types/enums:** ${breakingTypes.length}`,
+      "",
+      "## 1. Breaking Message Changes",
+      "",
+    ];
+    if (!breakingMsgs.length) {
+      lines.push("_None._");
+    } else {
+      for (const m of breakingMsgs) {
+        lines.push(`- [ ] **${m.name}** (${m.status})`);
+        for (const c of m.changes.filter(c => c.severity === "breaking")) {
+          lines.push(`  - ${c.text}`);
+        }
+      }
+    }
+
+    lines.push("", "## 2. Breaking Type & Enum Changes (Impacted Go Structs)", "");
+    if (!breakingTypes.length) {
+      lines.push("_None._");
+    } else {
+      for (const t of breakingTypes) {
+        lines.push(`- [ ] **${t.name}** (${t.status})`);
+        for (const c of t.changes.filter(c => c.severity === "breaking")) {
+          lines.push(`  - ${c.text}`);
+        }
+      }
+    }
+
+    lines.push("", "## 3. Messages Requiring Review", "");
+    if (!reviewMsgs.length) {
+      lines.push("_None._");
+    } else {
+      for (const m of reviewMsgs) {
+        lines.push(`- [ ] **${m.name}** (${m.status}) — ${m.changes.map(c => c.text).slice(0, 2).join("; ")}`);
+      }
+    }
+    return lines.join("\n") + "\n";
+  };
 })();
