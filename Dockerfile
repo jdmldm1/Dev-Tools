@@ -1,6 +1,6 @@
 
 
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:bb0124fdd77229d64a02467c0767f5b4f5909e3a16698c50044e5c9c972eddc5 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 ARG TARGETOS=linux
 ARG TARGETARCH
 # Build-only tools; the digest-pinned base fixes the Alpine release.
