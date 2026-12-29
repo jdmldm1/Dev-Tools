@@ -135,7 +135,7 @@
 
   /* ---------- client ---------- */
 
-  /* Translates a nats://, tcp:// or ws:// URL to the actual WebSocket endpoint.
+  /* Translates a nats://, tcp:// or ws:// URL to the actual WebSocket endpoint. // nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket - ws:// is for local NATS servers; wss:// is supported
      If a nats://host:port is supplied, routes it through the dev-tools /nats-proxy bridge endpoint. */
   lib.natsResolveUrl = (raw, baseLocation = globalThis.location) => {
     let s = String(raw || "").trim();
@@ -439,7 +439,7 @@
       async function connect() {
         const rawUrl = $("#url").value.trim();
         if (!/^(?:wss?|nats|tcp):\/\/\S+$/i.test(rawUrl)) {
-          return status("#cst", "err", "The URL must start with ws://, wss://, or nats://, for example ws://localhost:8080 or nats://localhost:4222.");
+          return status("#cst", "err", "The URL must start with ws://, wss://, or nats://, for example ws://localhost:8080 or nats://localhost:4222."); // nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket - ws:// is for local NATS servers; wss:// is supported
         }
         const resolvedUrl = lib.natsResolveUrl(rawUrl);
         $("#conn").disabled = true; status("#cst", "", "Connecting…");

@@ -191,7 +191,7 @@ class ZarfManager {
   spawnStreaming(cmd, args, onLog, cwd = undefined) {
     if (onLog) onLog(`$ ${cmd} ${args.join(" ")}\n`);
     return new Promise((resolve, reject) => {
-      const child = spawn(cmd, args, { windowsHide: true, cwd });
+      const child = spawn(cmd, args, { windowsHide: true, cwd }); // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process - spawn without a shell; arguments are passed as an array
       child.stdout.on("data", d => onLog && onLog(d.toString()));
       child.stderr.on("data", d => onLog && onLog(d.toString()));
       child.on("error", err => reject(err));
@@ -268,7 +268,7 @@ class ZarfManager {
         if (!fs.existsSync(dir)) continue;
         for (const name of fs.readdirSync(dir)) {
           if (/^zarf-package-periscope.*\.tar(\.zst)?$/i.test(name)) {
-            const full = path.join(dir, name);
+            const full = path.join(dir, name); // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal - path parts come from readdir, constants or validated ids
             if (!seen.has(full)) {
               seen.add(full);
               found.push(full);

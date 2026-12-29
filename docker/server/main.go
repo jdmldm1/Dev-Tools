@@ -10,7 +10,7 @@ import (
 	"bufio"
 	"bytes"
 	"compress/gzip"
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- RFC 6455 requires SHA-1 for Sec-WebSocket-Accept
 	"embed"
 	"encoding/base64"
 	"errors"
@@ -71,12 +71,12 @@ func load() {
 			ct = "application/octet-stream"
 		}
 		h := fnv.New64a()
-		h.Write(b)
+		_, _ = h.Write(b)
 		assets[name] = &asset{gz: b, ctype: ct, etag: `"` + strconv.FormatUint(h.Sum64(), 36) + `"`}
 		return nil
 	})
 	if err != nil || assets["/index.html"] == nil {
-		os.Stderr.WriteString("dev-tools: embedded site is missing\n")
+		_, _ = os.Stderr.WriteString("dev-tools: embedded site is missing\n")
 		os.Exit(1)
 	}
 	assets["/"] = assets["/index.html"]
@@ -105,7 +105,7 @@ var errBad = errors.New("bad request")
 
 // readRequest parses one request head. The int is the HTTP status to answer with when it fails (0: just close).
 func readRequest(c net.Conn, r *bufio.Reader) (rq request, status int, err error) {
-	c.SetReadDeadline(time.Now().Add(idleTimeout))
+	_ = c.SetReadDeadline(time.Now().Add(idleTimeout))
 	line, err := r.ReadSlice('\n')
 	if err == bufio.ErrBufferFull {
 		return rq, 414, err
@@ -113,7 +113,7 @@ func readRequest(c net.Conn, r *bufio.Reader) (rq request, status int, err error
 	if err != nil {
 		return rq, 0, err
 	}
-	c.SetReadDeadline(time.Now().Add(readTimeout))
+	_ = c.SetReadDeadline(time.Now().Add(readTimeout))
 	parts := strings.Fields(string(line))
 	if len(parts) != 3 || !strings.HasPrefix(parts[2], "HTTP/1.") {
 		return rq, 400, errBad
@@ -215,11 +215,11 @@ func write(c net.Conn, status int, rq *request, extra string, body []byte, keep 
 	} else {
 		b.WriteString("Connection: close\r\n\r\n")
 	}
-	if status != 304 && !(rq != nil && rq.method == "HEAD") {
+	if status != 304 && (rq == nil || rq.method != "HEAD") {
 		b.Write(body)
 	}
-	c.SetWriteDeadline(time.Now().Add(readTimeout))
-	c.Write(b.Bytes())
+	_ = c.SetWriteDeadline(time.Now().Add(readTimeout))
+	_, _ = c.Write(b.Bytes())
 }
 
 func readWSFrame(r io.Reader) (opcode byte, payload []byte, err error) {
@@ -230,13 +230,14 @@ func readWSFrame(r io.Reader) (opcode byte, payload []byte, err error) {
 	opcode = hdr[0] & 0x0f
 	masked := (hdr[1] & 0x80) != 0
 	payloadLen := uint64(hdr[1] & 0x7f)
-	if payloadLen == 126 {
+	switch payloadLen {
+	case 126:
 		var ext [2]byte
 		if _, err := io.ReadFull(r, ext[:]); err != nil {
 			return 0, nil, err
 		}
 		payloadLen = uint64(ext[0])<<8 | uint64(ext[1])
-	} else if payloadLen == 127 {
+	case 127:
 		var ext [8]byte
 		if _, err := io.ReadFull(r, ext[:]); err != nil {
 			return 0, nil, err
@@ -276,8 +277,8 @@ func writeWSFrame(w io.Writer, opcode byte, payload []byte) error {
 		hdr = []byte{0x80 | (opcode & 0x0f), 126, byte(n >> 8), byte(n & 0xff)}
 	} else {
 		hdr = []byte{0x80 | (opcode & 0x0f), 127,
-			byte(n >> 56), byte(n >> 48), byte(n >> 40), byte(n >> 32),
-			byte(n >> 24), byte(n >> 16), byte(n >> 8), byte(n & 0xff)}
+			byte(n >> 56), byte(n >> 48), byte(n >> 40), byte(n >> 32), // #nosec G115 -- byte() keeps the low 8 bits by design
+			byte(n >> 24), byte(n >> 16), byte(n >> 8), byte(n & 0xff)} // #nosec G115 -- byte() keeps the low 8 bits by design
 	}
 	if _, err := w.Write(hdr); err != nil {
 		return err
@@ -290,14 +291,14 @@ func writeWSFrame(w io.Writer, opcode byte, payload []byte) error {
 }
 
 func proxyNats(c net.Conn, r io.Reader, tcp net.Conn) {
-	defer c.Close()
-	defer tcp.Close()
+	defer func() { _ = c.Close() }()
+	defer func() { _ = tcp.Close() }()
 
 	var once sync.Once
 	closeBoth := func() {
 		once.Do(func() {
-			c.Close()
-			tcp.Close()
+			_ = c.Close()
+			_ = tcp.Close()
 		})
 	}
 
@@ -384,16 +385,17 @@ func handle(c net.Conn, rq *request, r io.Reader) bool {
 			write(c, 502, rq, "Content-Type: text/plain\r\n", []byte("Cannot connect to NATS TCP ("+target+"): "+err.Error()+"\n"), false)
 			return false
 		}
-		h := sha1.New()
+		// nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1 - RFC 6455 handshake requires SHA-1
+		h := sha1.New() // #nosec G401 -- RFC 6455 handshake, not used for security
 		h.Write([]byte(rq.wsKey + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
 		accept := base64.StdEncoding.EncodeToString(h.Sum(nil))
 		resp := "HTTP/1.1 101 Switching Protocols\r\n" +
 			"Upgrade: websocket\r\n" +
 			"Connection: Upgrade\r\n" +
 			"Sec-WebSocket-Accept: " + accept + "\r\n\r\n"
-		c.SetDeadline(time.Time{})
+		_ = c.SetDeadline(time.Time{})
 		if _, err := c.Write([]byte(resp)); err != nil {
-			tcp.Close()
+			_ = tcp.Close()
 			return false
 		}
 		proxyNats(c, r, tcp)
@@ -428,7 +430,7 @@ func handle(c net.Conn, rq *request, r io.Reader) bool {
 }
 
 func serve(c net.Conn) {
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	r := bufio.NewReaderSize(c, 4096)
 	for {
 		rq, status, err := readRequest(c, r)
@@ -464,13 +466,13 @@ func healthcheck(addr string) int {
 	if err != nil {
 		return 1
 	}
-	c, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", port), 2*time.Second)
+	c, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", port), 2*time.Second) // #nosec G704 -- dials this process on loopback
 	if err != nil {
 		return 1
 	}
-	defer c.Close()
-	c.SetDeadline(time.Now().Add(2 * time.Second))
-	c.Write([]byte("GET /healthz HTTP/1.0\r\n\r\n"))
+	defer func() { _ = c.Close() }()
+	_ = c.SetDeadline(time.Now().Add(2 * time.Second))
+	_, _ = c.Write([]byte("GET /healthz HTTP/1.0\r\n\r\n"))
 	line, _ := bufio.NewReader(c).ReadString('\n')
 	if strings.Contains(line, " 200 ") {
 		return 0
@@ -492,12 +494,12 @@ func main() {
 	load()
 	l, err := net.Listen("tcp", *addr)
 	if err != nil {
-		os.Stderr.WriteString("dev-tools: " + err.Error() + "\n")
+		_, _ = os.Stderr.WriteString("dev-tools: " + err.Error() + "\n")
 		os.Exit(1)
 	}
-	os.Stdout.WriteString("dev-tools listening on " + l.Addr().String() + "\n")
+	_, _ = os.Stdout.WriteString("dev-tools listening on " + l.Addr().String() + "\n")
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT) // PID 1 ignores signals it has no handler for, so docker stop would otherwise wait for SIGKILL
-	go func() { <-stop; l.Close() }()
+	go func() { <-stop; _ = l.Close() }()
 	run(l)
 }

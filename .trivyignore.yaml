@@ -1,0 +1,4 @@
+misconfigurations:
+  - id: KSV-0110
+    paths: [zarf/dev-tools.yaml]
+    statement: The namespace is chosen at deploy time by Zarf.

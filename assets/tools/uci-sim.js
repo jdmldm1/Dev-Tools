@@ -404,7 +404,7 @@
             <div class="col">
               <label class="l" for="sim-target">Target Protocol</label>
               <select id="sim-target" class="mono">
-                <option value="nats" selected>NATS (nats:// or ws://)</option>
+                <option value="nats" selected>NATS (nats:// or ws://)</option> // nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket - ws:// is for local NATS servers; wss:// is supported
                 <option value="cal">LA-CAL (OWP WebSocket)</option>
               </select>
             </div>

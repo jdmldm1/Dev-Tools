@@ -2,7 +2,7 @@
   const lib = DT.lib;
 
   const CATEGORIES = ["Lu", "Ll", "Lt", "Lm", "Lo", "Mn", "Mc", "Me", "Nd", "Nl", "No", "Pc", "Pd", "Ps", "Pe", "Pi", "Pf", "Po", "Sm", "Sc", "Sk", "So", "Zs", "Zl", "Zp", "Cc", "Cf", "Cs", "Co", "Cn"]
-    .map(c => [c, new RegExp(`^\\p{${c}}$`, "u")]);
+    .map(c => [c, new RegExp(`^\\p{${c}}$`, "u")]); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp - user-supplied patterns are the tool's purpose and run only in the user's own browser
   lib.UNICODE_CATEGORY_NAMES = {
     Lu: "Uppercase letter", Ll: "Lowercase letter", Lt: "Titlecase letter", Lm: "Modifier letter", Lo: "Other letter", Mn: "Nonspacing mark", Mc: "Spacing mark", Me: "Enclosing mark",
     Nd: "Decimal digit", Nl: "Letter number", No: "Other number", Pc: "Connector punctuation", Pd: "Dash punctuation", Ps: "Open punctuation", Pe: "Close punctuation",

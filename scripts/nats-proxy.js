@@ -77,7 +77,7 @@ class FrameParser {
   }
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer((req, res) => { // nosemgrep: problem-based-packs.insecure-transport.js-node.using-http-server.using-http-server - loopback-only development bridge
   if (req.url === "/healthz") {
     res.writeHead(200, { "Content-Type": "text/plain" });
     res.end("ok\n");
@@ -160,7 +160,7 @@ server.on("upgrade", (req, wsSocket, head) => {
 });
 
 if (require.main === module) {
-  server.listen(listenPort, () => {
+  server.listen(listenPort, "127.0.0.1", () => {
     console.log(`NATS WebSocket-to-TCP proxy listening on ws://127.0.0.1:${listenPort}`);
     console.log(`Default target: nats://${fallbackTarget}`);
   });

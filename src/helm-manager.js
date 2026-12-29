@@ -174,7 +174,7 @@ class HelmManager {
   spawnStreaming(cmd, args, onLog) {
     if (onLog) onLog(`$ ${cmd} ${args.join(" ")}\n`);
     return new Promise((resolve, reject) => {
-      const child = spawn(cmd, args, { windowsHide: true });
+      const child = spawn(cmd, args, { windowsHide: true }); // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process - spawn without a shell; arguments are passed as an array
       child.stdout.on("data", d => onLog && onLog(d.toString()));
       child.stderr.on("data", d => onLog && onLog(d.toString()));
       child.on("error", err => reject(err));

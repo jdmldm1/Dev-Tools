@@ -209,7 +209,7 @@
     if (d.known) { const p = lib.uciFirstPara(d.decl.doc || (model.types.get(d.decl.type) || {}).doc); if (p) box.append(el("div", "doc-block", p)); }
     else if (model && d.suggest && d.suggest.length) box.append(el("div", "hint", `Closest message names in the schema: ${d.suggest.join(", ")}. A different UCI version may have renamed it; load that version's schema above.`));
     else if (!model) box.append(el("div", "hint", "Load the schema above to see message documentation, types, enumeration meanings and validation."));
-    if (d.facts && d.facts.length) box.insertAdjacentHTML("beforeend", DT.kv(d.facts));
+    if (d.facts && d.facts.length) box.insertAdjacentHTML("beforeend", DT.kv(d.facts)); // nosemgrep: typescript.react.security.audit.react-unsanitized-method.react-unsanitized-method - DT.kv escapes every key and value
     if (d.validation && !d.validation.ok) {
       const list = el("div", "errlist"); list.style.margin = "8px 0";
       for (const e of d.validation.errors.slice(0, 25)) { const r = el("div", "er"); r.append(el("span", "ln", locs ? `${e.line}:${e.col}` : ""), el("span", "ms", e.message), el("span", "pa", e.path || "")); list.append(r); }

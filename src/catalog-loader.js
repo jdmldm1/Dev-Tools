@@ -7,7 +7,7 @@ let cachedCatalog = null;
 function loadCatalog(extensionPath) {
   if (cachedCatalog) return cachedCatalog;
 
-  const catalogFile = path.join(extensionPath, "catalog.js");
+  const catalogFile = path.join(extensionPath, "catalog.js"); // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal - path parts come from readdir, constants or validated ids
   const code = fs.readFileSync(catalogFile, "utf8");
   const context = { window: {} };
   vm.runInNewContext(code, context);

@@ -29,7 +29,7 @@
     split: { name: "Split on delimiter into lines", args: ["delimiter (default ,)"], run: (t, a) => t.split(a === "" || a === undefined ? "," : a.replace(/\\t/g, "\t")).map(s => s.trim()).join("\n") },
     jsonArray: { name: "Lines → JSON array", run: t => JSON.stringify(lines(t).filter(l => l !== ""), null, 2) },
     replace: { name: "Find & replace (plain text)", args: ["find", "replace with"], run: (t, a, b) => a ? t.split(a).join(b || "") : t },
-    regexReplace: { name: "Find & replace (regex, global)", args: ["pattern", "replacement ($1 ok)"], run: (t, a, b) => a ? t.replace(new RegExp(a, "g"), b || "") : t },
+    regexReplace: { name: "Find & replace (regex, global)", args: ["pattern", "replacement ($1 ok)"], run: (t, a, b) => a ? t.replace(new RegExp(a, "g"), b || "") : t }, // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp - user-supplied patterns are the tool's purpose and run only in the user's own browser
     filter: { name: "Keep lines containing", args: ["text"], run: (t, a) => unlines(lines(t).filter(l => l.includes(a || ""))) },
     exclude: { name: "Remove lines containing", args: ["text"], run: (t, a) => unlines(lines(t).filter(l => !l.includes(a || "\u0000"))) },
   };

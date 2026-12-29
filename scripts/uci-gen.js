@@ -5,7 +5,7 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 /* The schema from UCI_SCHEMA_DIR, else the Downloads copy, else the small demo schema. -> { model, dir, names } */
 function loadUciSchema(lib) {
   const dir = [process.env.UCI_SCHEMA_DIR, "C:/Users/JandL/Downloads/03_UCI-STD-002_Rev6_UCI_Schema_v2_6-CDRL"].filter(Boolean).find(d => fs.existsSync(d));
-  const files = dir ? fs.readdirSync(dir).filter(f => /\.xsd$/i.test(f)).map(f => ({ name: f, text: fs.readFileSync(path.join(dir, f), "utf8") }))
+  const files = dir ? fs.readdirSync(dir).filter(f => /\.xsd$/i.test(f)).map(f => ({ name: f, text: fs.readFileSync(path.join(dir, f), "utf8") })) // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal - path parts come from readdir, constants or validated ids
     : [{ name: "nats-demo.xsd", text: fs.readFileSync(path.join(__dirname, "../tests/fixtures/nats-demo.xsd"), "utf8") }];
   const model = lib.xsdModel(files);
   const names = (dir ? ["SystemStatus", "SubsystemStatus", "EntityMetadata", "MissionPlan", "MissionPlanStatus", "ActivityPlan", "ActivityPlanStatus", "MissionPlanCommand", "MissionPlanCommandStatus", "PositionReport"] : ["StatusReport"]).filter(n => model.elements.has(n));

@@ -84,6 +84,12 @@ test("webview manager generates valid HTML with CSP and rewritten asset paths", 
   assert.ok(sheetHtml.includes("data-theme=\"dark\""), "sheet has dark theme");
   assert.ok(!sheetHtml.includes("../assets/"), "sheet has no raw ../assets/");
 
+  for (const bad of ["../index", "<img src=x onerror=alert(1)>", "missing-sheet"]) {
+    const html = wm.getHtmlForSheet(mockWebview, bad);
+    assert.ok(html.includes("Cheat sheet not found"), `unknown sheet id ${bad} is rejected`);
+    assert.ok(!html.includes(bad), `unknown sheet id ${bad} is not echoed`);
+  }
+
   const toolboxHtml = wm.getHtmlForToolbox(mockWebview, "json");
   assert.ok(toolboxHtml.includes("Content-Security-Policy"), "toolbox has CSP");
   assert.ok(toolboxHtml.includes("worker-src blob:"), "toolbox CSP allows blob workers");

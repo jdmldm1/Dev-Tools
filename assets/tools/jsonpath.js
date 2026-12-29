@@ -21,7 +21,7 @@
           const [, propPath, op, rhsRaw] = cmp;
           let lhs = item;
           for (const k of propPath.split(".")) {
-            if (lhs && typeof lhs === "object") lhs = lhs[k];
+            if (lhs && typeof lhs === "object") lhs = lhs[k]; // nosemgrep: javascript.lang.security.audit.prototype-pollution.prototype-pollution-loop.prototype-pollution-loop - read-only lookup; nothing is assigned
             else { lhs = undefined; break; }
           }
           const rhs = parseLiteral(rhsRaw);
@@ -36,7 +36,7 @@
         if (exists) {
           let cur = item;
           for (const k of exists[1].split(".")) {
-            if (cur && typeof cur === "object" && Object.prototype.hasOwnProperty.call(cur, k)) cur = cur[k];
+            if (cur && typeof cur === "object" && Object.prototype.hasOwnProperty.call(cur, k)) cur = cur[k]; // nosemgrep: javascript.lang.security.audit.prototype-pollution.prototype-pollution-loop.prototype-pollution-loop - read-only lookup; nothing is assigned
             else return false;
           }
           return cur !== undefined && cur !== null;

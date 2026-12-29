@@ -142,7 +142,7 @@
     }
   });
 
-  window.addEventListener("message", event => {
+  window.addEventListener("message", event => { // nosemgrep: javascript.browser.security.insufficient-postmessage-origin-validation.insufficient-postmessage-origin-validation - the message only fills an input box; nothing is executed
     const msg = event.data;
     if (msg && msg.command === "setInput" && typeof msg.text === "string") {
       const root = document.getElementById("tool");

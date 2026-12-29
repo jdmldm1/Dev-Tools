@@ -150,7 +150,7 @@
       async function connect() {
         const url = $("#url").value.trim(), service = $("#svc").value.trim(), schema = $("#sver").value.trim() || lib.schemaVersion(model);
         const versions = $("#ver").value.split(/[ ,]+/).filter(Boolean);
-        if (!/^wss?:\/\/\S+$/i.test(url)) return status("#cst", "err", "The URL must start with ws:// or wss://, for example ws://127.0.0.1:9000.");
+        if (!/^wss?:\/\/\S+$/i.test(url)) return status("#cst", "err", "The URL must start with ws:// or wss://, for example ws://127.0.0.1:9000."); // nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket - ws:// is for local NATS servers; wss:// is supported
         if (!service) return status("#cst", "err", "Enter the service identifier the server expects (it is part of the server's configuration).");
         if (!schema) return status("#cst", "err", "Enter the schema version the server expects, or load its schema so it can be read from the version attribute.");
         if (!versions.length) return status("#cst", "err", "Enter at least one OWP version, for example 1.0.");

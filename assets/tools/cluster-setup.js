@@ -490,7 +490,7 @@
         if (!b) return;
         const p = lib.kindPresets[b.dataset.preset];
         if (!p) return;
-        state = Object.assign({}, JSON.parse(JSON.stringify(p)), {
+        state = Object.assign({}, JSON.parse(JSON.stringify(p)), { // nosemgrep: javascript.lang.security.insecure-object-assign.insecure-object-assign - copies a built-in preset
           wait: $("#cs-wait").value || "60s",
           globalImage: $("#cs-image").value || "",
         });

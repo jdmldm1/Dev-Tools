@@ -1,10 +1,12 @@
 
 
-FROM --platform=$BUILDPLATFORM golang:alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:bb0124fdd77229d64a02467c0767f5b4f5909e3a16698c50044e5c9c972eddc5 AS build
 ARG TARGETOS=linux
 ARG TARGETARCH
-RUN apk add --no-cache upx zopfli
-RUN GOBIN=/usr/local/bin go install github.com/evanw/esbuild/cmd/esbuild@v0.25.10
+# Build-only tools; the digest-pinned base fixes the Alpine release.
+# hadolint ignore=DL3018
+RUN apk add --no-cache upx zopfli \
+ && GOBIN=/usr/local/bin go install github.com/evanw/esbuild/cmd/esbuild@v0.28.2
 WORKDIR /src
 COPY docker/server/ ./
 COPY index.html all.html toolbox.html catalog.js manifest.json sw.js www/

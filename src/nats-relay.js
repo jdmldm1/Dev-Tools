@@ -88,7 +88,7 @@ class NatsRelay {
     if (this.startPromise) return this.startPromise;
 
     this.startPromise = new Promise((resolve, reject) => {
-      const server = http.createServer((req, res) => {
+      const server = http.createServer((req, res) => { // nosemgrep: problem-based-packs.insecure-transport.js-node.using-http-server.using-http-server - loopback-only development bridge
         if (req.url === "/healthz") {
           res.writeHead(200, { "Content-Type": "text/plain" });
           res.end("ok\n");

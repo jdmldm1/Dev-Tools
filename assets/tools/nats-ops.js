@@ -18,7 +18,7 @@
       return out;
     },
     parse(json) { try { return this.clean(JSON.parse(json)); } catch (_) { return []; } },
-    upsert(list, profile) { const c = this.clean([profile])[0]; if (!c) throw new Error("A profile needs a name and a ws:// or wss:// URL."); return list.filter(p => p.name !== c.name).concat(c).sort((a, b) => a.name.localeCompare(b.name)); },
+    upsert(list, profile) { const c = this.clean([profile])[0]; if (!c) throw new Error("A profile needs a name and a ws:// or wss:// URL."); return list.filter(p => p.name !== c.name).concat(c).sort((a, b) => a.name.localeCompare(b.name)); }, // nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket - ws:// is for local NATS servers; wss:// is supported
     remove(list, name) { return list.filter(p => p.name !== name); },
   };
 

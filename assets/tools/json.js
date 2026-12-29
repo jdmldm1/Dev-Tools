@@ -128,7 +128,7 @@
         const rest = tokens.slice(i + 1).join(".");
         return cur.map(item => rest ? lib.jsonQuery(item, rest) : item);
       }
-      cur = cur[t];
+      cur = cur[t]; // nosemgrep: javascript.lang.security.audit.prototype-pollution.prototype-pollution-loop.prototype-pollution-loop - read-only lookup; nothing is assigned
     }
     return cur;
   };

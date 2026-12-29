@@ -7,7 +7,7 @@
     let cur = root;
     for (const part of parts) {
       if (cur && typeof cur === "object" && Object.prototype.hasOwnProperty.call(cur, part)) {
-        cur = cur[part];
+        cur = cur[part]; // nosemgrep: javascript.lang.security.audit.prototype-pollution.prototype-pollution-loop.prototype-pollution-loop - read-only lookup; nothing is assigned
       } else {
         return null;
       }
@@ -78,7 +78,7 @@
       if (typeof val === "string") {
         if (typeof node.minLength === "number" && val.length < node.minLength) pushErr(path, `length ${val.length} < minLength ${node.minLength}`);
         if (typeof node.maxLength === "number" && val.length > node.maxLength) pushErr(path, `length ${val.length} > maxLength ${node.maxLength}`);
-        if (typeof node.pattern === "string" && !new RegExp(node.pattern).test(val)) pushErr(path, `does not match pattern /${node.pattern}/`);
+        if (typeof node.pattern === "string" && !new RegExp(node.pattern).test(val)) pushErr(path, `does not match pattern /${node.pattern}/`); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp - user-supplied patterns are the tool's purpose and run only in the user's own browser
         if (typeof node.format === "string" && !checkFormat(val, node.format)) pushErr(path, `invalid "${node.format}" format`);
       }
 

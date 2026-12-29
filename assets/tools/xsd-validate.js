@@ -238,7 +238,7 @@
   function compilePattern(p) {
     if (patCache.has(p)) return patCache.get(p);
     let re = null;
-    for (const flags of ["u", ""]) { try { re = new RegExp("^(?:" + p + ")$", flags); break; } catch (_) { /* try the next dialect */ } }
+    for (const flags of ["u", ""]) { try { re = new RegExp("^(?:" + p + ")$", flags); break; } catch (_) { /* try the next dialect */ } } // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp - user-supplied patterns are the tool's purpose and run only in the user's own browser
     patCache.set(p, re);
     return re;
   }

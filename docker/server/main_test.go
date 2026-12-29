@@ -37,8 +37,8 @@ func roundTrip(t *testing.T, raw string) *response {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
-	c.Write([]byte(raw))
+	defer func() { _ = c.Close() }()
+	_, _ = c.Write([]byte(raw))
 	return readResponse(t, bufio.NewReader(c), strings.HasPrefix(raw, "HEAD"))
 }
 
@@ -124,7 +124,7 @@ func TestConditionalAndHead(t *testing.T) {
 
 func TestNotFoundAndTraversal(t *testing.T) {
 	for _, target := range []string{"/nope.html", "/../etc/passwd", "/%2e%2e/etc/passwd", "/assets/../index.html", "/assets//theme.css", "/sheets/", "/a\\b", "/%00", "/%zz", "noslash", "/index.html.gz", "/toolbox.html.gz"} {
-		if r := get(t, target, ""); r == nil || !(strings.Contains(r.status, "404") || strings.Contains(r.status, "400")) {
+		if r := get(t, target, ""); r == nil || (!strings.Contains(r.status, "404") && !strings.Contains(r.status, "400")) {
 			t.Errorf("%q should not be served: %v", target, r)
 		}
 	}
@@ -152,20 +152,20 @@ func TestKeepAliveAndHealth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	r := bufio.NewReader(c)
 	for i := 0; i < 3; i++ {
-		c.Write([]byte("GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n"))
+		_, _ = c.Write([]byte("GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n"))
 		resp := readResponse(t, r, false)
 		if resp == nil || resp.status != "HTTP/1.1 200 OK" || string(resp.body) != "ok\n" || resp.headers["connection"] != "keep-alive" {
 			t.Fatalf("request %d on the same connection: %+v", i, resp)
 		}
 	}
-	c.Write([]byte("GET /healthz HTTP/1.1\r\nConnection: close\r\n\r\n"))
+	_, _ = c.Write([]byte("GET /healthz HTTP/1.1\r\nConnection: close\r\n\r\n"))
 	if resp := readResponse(t, r, false); resp == nil || resp.headers["connection"] != "close" {
 		t.Fatal("Connection: close must be honoured")
 	}
-	c.SetReadDeadline(time.Now().Add(2 * time.Second))
+	_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
 	if _, err := r.ReadByte(); err == nil {
 		t.Fatal("the server should have closed the connection")
 	}
@@ -209,7 +209,7 @@ func TestNatsProxy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tcpL.Close()
+	defer func() { _ = tcpL.Close() }()
 	tcpAddr := tcpL.Addr().String()
 
 	go func() {
@@ -217,12 +217,12 @@ func TestNatsProxy(t *testing.T) {
 		if err != nil {
 			return
 		}
-		defer conn.Close()
-		conn.Write([]byte("INFO {\"server_id\":\"TEST_NATS\"}\r\n"))
+		defer func() { _ = conn.Close() }()
+		_, _ = conn.Write([]byte("INFO {\"server_id\":\"TEST_NATS\"}\r\n"))
 		buf := make([]byte, 1024)
 		n, _ := conn.Read(buf)
 		if strings.Contains(string(buf[:n]), "PING") {
-			conn.Write([]byte("PONG\r\n"))
+			_, _ = conn.Write([]byte("PONG\r\n"))
 		}
 	}()
 
@@ -231,7 +231,7 @@ func TestNatsProxy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 
 	handshake := "GET /nats-proxy?target=" + tcpAddr + " HTTP/1.1\r\n" +
 		"Host: x\r\n" +
@@ -239,7 +239,7 @@ func TestNatsProxy(t *testing.T) {
 		"Connection: Upgrade\r\n" +
 		"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n" +
 		"Sec-WebSocket-Version: 13\r\n\r\n"
-	c.Write([]byte(handshake))
+	_, _ = c.Write([]byte(handshake))
 
 	br := bufio.NewReader(c)
 	resp := readResponse(t, br, false)
@@ -261,8 +261,8 @@ func TestNatsProxy(t *testing.T) {
 	for i := range msg {
 		masked[i] = msg[i] ^ mask[i%4]
 	}
-	frame := append([]byte{0x82, 0x80 | byte(len(msg)), mask[0], mask[1], mask[2], mask[3]}, masked...)
-	c.Write(frame)
+	frame := append([]byte{0x82, 0x80 | byte(len(msg)), mask[0], mask[1], mask[2], mask[3]}, masked...) // #nosec G115 -- the test message is shorter than 126 bytes
+	_, _ = c.Write(frame)
 
 	op, payload, err = readWSFrame(br)
 	if err != nil {

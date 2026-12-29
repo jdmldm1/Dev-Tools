@@ -13,7 +13,7 @@
 
   const textTest = value => {
     const r = /^\/(.+)\/([a-z]*)$/.exec(value);
-    if (r) { const re = new RegExp(r[1], r[2].includes("i") ? r[2] : r[2] + "i"); return t => re.test(t); }
+    if (r) { const re = new RegExp(r[1], r[2].includes("i") ? r[2] : r[2] + "i"); return t => re.test(t); } // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp - user-supplied patterns are the tool's purpose and run only in the user's own browser
     const v = value.toLowerCase(); return t => t.toLowerCase().includes(v);
   };
 

@@ -115,7 +115,7 @@
   lib.regexSamples = function (pattern, { minLen = 0, maxLen = Infinity, tryAlts = 4, limit = 40 } = {}) {
     let ast, re;
     try { ast = parseRegex(pattern); } catch (_) { return []; }
-    for (const flags of ["u", ""]) { try { re = new RegExp("^(?:" + pattern + ")$", flags); break; } catch (_) { /* next */ } }
+    for (const flags of ["u", ""]) { try { re = new RegExp("^(?:" + pattern + ")$", flags); break; } catch (_) { /* next */ } } // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp - user-supplied patterns are the tool's purpose and run only in the user's own browser
     if (!re) return [];
     const out = new Set();
     for (let alt = 0; alt < tryAlts && out.size < limit; alt++) {
@@ -182,7 +182,7 @@
     // strings: honour patterns, then length facets
     const pats = info.patterns;
     if (pats.length) {
-      const holds = cand => cand.length >= minLen && cand.length <= maxLen && pats.every(g => g.some(p => { try { return new RegExp("^(?:" + p + ")$").test(cand); } catch (_) { return true; } }));
+      const holds = cand => cand.length >= minLen && cand.length <= maxLen && pats.every(g => g.some(p => { try { return new RegExp("^(?:" + p + ")$").test(cand); } catch (_) { return true; } })); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp - user-supplied patterns are the tool's purpose and run only in the user's own browser
       // recognisable, realistic values first, then generated ones (blank-only strings last: they are legal but useless as samples)
       for (const nice of NICE) if (holds(nice)) return nice;
       const gen = [...candidates(pats, minLen, maxLen)].filter(holds);

@@ -5,7 +5,7 @@
      Returns { matches: [{ index, end, text, groups: [..], named: {..} }], truncated } or { error }. */
   lib.runRegex = function (pattern, flags, text, limit) {
     let re;
-    try { re = new RegExp(pattern, flags.includes("g") ? flags : flags + "g"); } catch (e) { return { error: e.message }; }
+    try { re = new RegExp(pattern, flags.includes("g") ? flags : flags + "g"); } catch (e) { return { error: e.message }; } // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp - user-supplied patterns are the tool's purpose and run only in the user's own browser
     const matches = [];
     let truncated = false;
     for (const m of text.matchAll(re)) {

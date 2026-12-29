@@ -95,7 +95,7 @@
         if (!m[3].trim()) return { ok: false, error: `Missing a value after "${m[2]}" in "${s}".` };
         let value = m[3].trim().replace(/^"(.*)"$/, "$1");
         let re = null;
-        if (m[2] === "~") { const r = /^\/(.+)\/([a-z]*)$/.exec(value); if (r) { try { re = new RegExp(r[1], r[2].includes("i") ? r[2] : r[2] + "i"); } catch (e) { return { ok: false, error: "Bad regular expression: " + e.message }; } } }
+        if (m[2] === "~") { const r = /^\/(.+)\/([a-z]*)$/.exec(value); if (r) { try { re = new RegExp(r[1], r[2].includes("i") ? r[2] : r[2] + "i"); } catch (e) { return { ok: false, error: "Bad regular expression: " + e.message }; } } } // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp - user-supplied patterns are the tool's purpose and run only in the user's own browser
         terms.push({ path: m[1], op: m[2], value, re, num: value !== "" && !isNaN(Number(value)) ? Number(value) : null });
       }
       groups.push(terms);
