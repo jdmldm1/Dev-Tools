@@ -1,7 +1,7 @@
 # Public sample values in tests (jwt.io example token, RFC 6455 example key, example URLs)
 352f446c4bf640d45cb74c402f676df66521671f:tests/browser-smoke.js:generic-api-key:86
-cf5680cd6a91b0e3fd4e51d95829c298d5373c0e:docker/server/main_test.go:generic-api-key:202
-cf5680cd6a91b0e3fd4e51d95829c298d5373c0e:docker/server/main_test.go:generic-api-key:240
+5f20f7896983b085b1fdadedc63e2fcdffbb19cf:docker/server/main_test.go:generic-api-key:202
+5f20f7896983b085b1fdadedc63e2fcdffbb19cf:docker/server/main_test.go:generic-api-key:240
 docker/server/main_test.go:generic-api-key:202
 docker/server/main_test.go:generic-api-key:240
 f60e930fe2d638a3fc886f3aedd192ec23e47997:tests/batch1.test.js:curl-auth-user:70
